@@ -35,6 +35,25 @@ Visa sponsorship is available.`),
   expect(describe("Pays $60 per hour")).toEqual({ salary: "$60 per hour" });
   expect(describe("Range: $90k–$110k")).toEqual({ salary: "$90k–$110k" });
 });
+it("keeps other offers apart from pay and sponsorship", () => {
+  const both = "We cannot offer relocation assistance, but visa sponsorship is available.";
+  expect(describe(both)).toEqual({ visa: "Sponsorship available" });
+  expect(describe("No relocation and visa sponsorship is available.").visa).toBe(
+    "Sponsorship available",
+  );
+  expect(
+    describe("Sponsorship is available in Canada. We do not sponsor visas in the US."),
+  ).toEqual({});
+  const base = "$120,000-$150,000 per year";
+  expect(
+    describe(`We offer a $5,000-$10,000 signing bonus and a base salary of ${base}.`),
+  ).toEqual({ salary: base });
+  expect(describe(`Bonus of $5,000 to $10,000 per year, base pay ${base}`).salary).toBe(base);
+  expect(describe("The salary is $90,000 - $110,000, plus a bonus.").salary).toBe(
+    "$90,000 - $110,000",
+  );
+  expect(describe("Manage budgets from $5,000 to $10,000.")).toEqual({});
+});
 it("does not guess", () => {
   for (const text of [
     "",
