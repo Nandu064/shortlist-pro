@@ -25,7 +25,7 @@ Track applications, plan follow-ups, manage resume versions and see what is work
 
 - **Private accounts.** People register with a name, email and password, and see only their own jobs and resumes. New accounts can require an invite code.
 - **Seven-stage pipeline.** Saved, Ready to Submit, Applied, Screening, Interview, Offer and Closed, as a searchable table or a drag-and-drop board.
-- **Daily plan.** The first page shows today's interviews, follow-ups and saved jobs to submit, and counts what needs attention.
+- **Daily plan.** The first page shows today's interviews, follow-ups and saved jobs to submit, starting with those that close soon, and counts what needs attention.
 - **Quick Add.** Log a job with five fields, add several in a row, and get a warning when a job was already added.
 - **Follow-up suggestions.** Applications with no reply are suggested for a follow-up after a number of days you choose.
 - **Bulk actions and undo.** Move, export or delete several jobs together, and undo a move, a completed task or a delete.

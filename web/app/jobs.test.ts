@@ -10,6 +10,7 @@ import {
   middle,
   replies,
   attention,
+  closes,
   sunday,
   toSubmit,
   stages,
@@ -202,6 +203,33 @@ it("finds what needs attention", () => {
   expect(toSubmit(list).map((j) => j.id)).toEqual(["ready", "high", "low", "any"]);
   expect(new Date(sunday() + "T12:00").getDay()).toBe(0);
   expect(sunday() >= day()).toBe(true);
+});
+it("follows closing dates until a job is sent", () => {
+  const make = (id: string, n: number, status = "Saved") => ({
+    ...fresh(),
+    id,
+    status,
+    deadline: day(n),
+  });
+  const list = [
+    make("passed", -1),
+    make("later", 8),
+    make("week", 7),
+    make("tomorrow", 1),
+    make("today", 0),
+    make("sent", 0, "Applied"),
+  ];
+  expect(list.map(closes)).toEqual([
+    "Closing date passed",
+    "",
+    "Closes in 7 days",
+    "Closes tomorrow",
+    "Closes today",
+    "",
+  ]);
+  const ids = (l: { id?: string }[]) => l.map((j) => j.id);
+  expect(ids(list.filter(attention.closing.has))).toEqual(["week", "tomorrow", "today"]);
+  expect(ids(toSubmit(list))).toEqual(["today", "tomorrow", "week", "later"]);
 });
 it("reads replies from the history", () => {
   const at = (n: number) => new Date(day(n) + "T12:00").getTime() / 1000;

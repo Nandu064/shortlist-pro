@@ -266,6 +266,23 @@ def test_follow_up_settings(client):
     assert client.put(path, json={**j, "nudged": "soon"}).status_code == 422
 
 
+def test_closing_date(client):
+    j = client.post("/api/jobs", json={"company": "A", "deadline": "2026-12-30"}).json()
+    assert j["deadline"] == "2026-12-30"
+    path = "/api/jobs/" + j["id"]
+    assert client.put(path, json={**j, "deadline": "soon"}).status_code == 422
+    # A job saved before this field existed gains no history from a plain save.
+    with main.Session(main.engine) as s:
+        a = s.get(main.Record, j["id"])
+        s.info["user"] = a.owner
+        a.data = {k: v for k, v in a.data.items() if k != "deadline"}
+        s.commit()
+    d = client.get("/api/data").json()
+    assert d["job"][0]["deadline"] == ""
+    assert client.put(path, json=d["job"][0]).is_success
+    assert len(client.get("/api/data").json()["event"]) == len(d["event"])
+
+
 def test_several_jobs_change_together(client):
     a, b, c = [
         client.post("/api/jobs", json={"company": n, "status": "Applied"}).json()
