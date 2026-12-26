@@ -49,6 +49,7 @@ import {
 } from "lucide-react";
 import { Button as B } from "./button";
 import { api } from "./api";
+import { GoogleButton, problems } from "./google";
 import {
   demo,
   day,
@@ -121,6 +122,11 @@ const initials = (j: Job) => (
     {j.company[0].toUpperCase()}
   </span>
 );
+const letters = (name: string) => {
+  const words = name.split("@")[0].split(/[\s._-]+/).filter(Boolean);
+  const pick = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+  return pick.map((w) => Array.from(w)[0].toUpperCase()).join("");
+};
 function tasks(j: Job) {
   return (["interview", "follow"] as const)
     .filter(
@@ -161,6 +167,7 @@ function App() {
     [busy, wait] = useState(false),
     [dark, theme] = useState(false),
     [mini, collapse] = useState(false),
+    [join, setJoin] = useState<boolean | null>(null),
     [ai, answer] = useState(""),
     [q, search] = useState(""),
     [stage, filter] = useState(""),
@@ -177,13 +184,18 @@ function App() {
   });
   useEffect(() => {
     theme(localStorage.theme === "dark");
+    const problem = new URLSearchParams(location.search).get("problem");
+    if (problem) {
+      say(problems[problem] || problems.failed);
+      history.replaceState(null, "", location.pathname + location.hash);
+    }
   }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
   useEffect(() => {
     if (!note) return;
-    let t = setTimeout(() => say(""), 5500);
+    let t = setTimeout(() => say(""), note.length > 60 ? 12000 : 5500);
     return () => clearTimeout(t);
   }, [note]);
   useEffect(() => {
@@ -232,22 +244,22 @@ function App() {
     );
   if (!session || (session.active && !result.data))
     return <center className="mt-24">Opening Shortlist…</center>;
-  if (!session.active)
+  if (!session.active) {
+    // An invite link looks like /#invite=code and opens the register form.
+    const invite =
+      new URLSearchParams(location.hash.slice(1)).get("invite") || "";
+    const joining =
+      !session.upgrade && (join ?? (!session.registered || !!invite));
     return (
       <div className="login">
         <form
+          key={String(joining)}
           className="panel stack"
           onSubmit={(e) => {
             e.preventDefault();
-            let password = new FormData(e.currentTarget).get("password");
+            const form = Object.fromEntries(new FormData(e.currentTarget));
             run(async () => {
-              await api("login", "POST", {
-                password,
-                setup: !session.registered,
-                code:
-                  new URLSearchParams(location.hash.slice(1)).get("setup") ||
-                  "",
-              });
+              await api(joining ? "register" : "login", "POST", form);
               history.replaceState(null, "", location.pathname);
               qc.removeQueries({ queryKey: ["data"] });
             });
@@ -256,12 +268,30 @@ function App() {
           <strong>
             <ListChecks /> Shortlist
           </strong>
-          <h1>{session.registered ? "Welcome back" : "Your job search"}</h1>
+          <h1>{joining ? "Create your account" : "Welcome back"}</h1>
           <p>
-            {session.registered
-              ? "Sign in to your personal workspace."
-              : "Create your workspace password to get started. Keep it somewhere safe."}
+            {session.upgrade
+              ? "Accounts now use an email. Enter your email and your current password to keep your workspace."
+              : joining
+                ? "Your jobs and resumes are visible only to you."
+                : "Sign in to your workspace."}
           </p>
+          {joining && (
+            <label>
+              Your name
+              <input name="name" required maxLength={80} autoComplete="name" />
+            </label>
+          )}
+          <label>
+            Email
+            <input
+              name="email"
+              type="email"
+              required
+              maxLength={254}
+              autoComplete="email"
+            />
+          </label>
           <label>
             Password
             <input
@@ -270,18 +300,59 @@ function App() {
               minLength={10}
               type="password"
               placeholder="At least 10 characters"
+              autoComplete={joining ? "new-password" : "current-password"}
             />
           </label>
-          <B disabled={busy}>
-            {session.registered ? "Sign in" : "Create workspace"} <ArrowRight />
-          </B>
-          {session.google && (
-            <a href="/api/google/login">Sign in with Google</a>
+          {joining && session.invite && (
+            <label>
+              Invite code
+              <input
+                name="code"
+                required
+                defaultValue={invite}
+                autoComplete="off"
+              />
+            </label>
           )}
+          <B disabled={busy}>
+            {joining ? "Create account" : "Sign in"} <ArrowRight />
+          </B>
+          {!session.upgrade && (
+            <B
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setJoin(!joining)}
+            >
+              {joining
+                ? "Already have an account? Sign in"
+                : "New here? Create an account"}
+            </B>
+          )}
+          {session.configured && !session.upgrade && (
+            <>
+              <span className="or">or</span>
+              <GoogleButton
+                href={
+                  "/api/google/login?invite=" +
+                  encodeURIComponent(joining ? invite : "")
+                }
+              >
+                Continue with Google
+              </GoogleButton>
+            </>
+          )}
+          <p className="fine">
+            {joining || session.upgrade || session.configured
+              ? "By continuing, you agree to the "
+              : "Read the "}
+            <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.
+          </p>
         </form>
         {notice}
       </div>
     );
+  }
   const data = result.data!,
     jobs = data.job,
     resumes = data.resume,
@@ -570,7 +641,14 @@ function App() {
           >
             {dark ? <Sun /> : <Moon />}
           </button>
-          <div className="avatar">HY</div>
+          <button
+            className="avatar"
+            title={session.name || session.email}
+            aria-label="Your profile"
+            onClick={() => navigate(7)}
+          >
+            {letters(session.name || session.email)}
+          </button>
         </header>
         <div className="content stack">
           <div className="row">
@@ -963,12 +1041,109 @@ function App() {
           )}
           {page === 7 && (
             <section className="panel stack">
+              <h2>Your profile</h2>
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  change(
+                    "profile",
+                    "PUT",
+                    Object.fromEntries(new FormData(e.currentTarget)),
+                  );
+                }}
+              >
+                <label>
+                  Your name
+                  <input
+                    name="name"
+                    required
+                    maxLength={80}
+                    defaultValue={session.name}
+                  />
+                </label>
+                <label>
+                  Email
+                  <input
+                    name="email"
+                    type="email"
+                    required
+                    maxLength={254}
+                    defaultValue={session.email}
+                  />
+                </label>
+                {session.password && (
+                  <label>
+                    Current password (only needed to change your email)
+                    <input
+                      name="password"
+                      type="password"
+                      autoComplete="current-password"
+                    />
+                  </label>
+                )}
+                <B disabled={busy}>Save profile</B>
+              </form>
+              <h2>Sign-in</h2>
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = e.currentTarget;
+                  change(
+                    "password",
+                    "PUT",
+                    Object.fromEntries(new FormData(form)),
+                    "Password saved. Other devices are signed out.",
+                  );
+                  form.reset();
+                }}
+              >
+                {session.password && (
+                  <label>
+                    Current password
+                    <input
+                      name="current"
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                    />
+                  </label>
+                )}
+                <label>
+                  New password
+                  <input
+                    name="password"
+                    type="password"
+                    required
+                    minLength={10}
+                    placeholder="At least 10 characters"
+                    autoComplete="new-password"
+                  />
+                </label>
+                <B variant="outline" disabled={busy}>
+                  {session.password ? "Change password" : "Set a password"}
+                </B>
+              </form>
+              {session.configured &&
+                (session.google_login ? (
+                  <B
+                    variant="outline"
+                    onClick={() => change("google/connect", "DELETE")}
+                  >
+                    Remove Google sign-in
+                  </B>
+                ) : (
+                  <GoogleButton href="/api/google/connect">
+                    Connect Google sign-in
+                  </GoogleButton>
+                ))}
               <h2>Integrations</h2>
-              <h3>Google</h3>
+              <h3>Gmail and Calendar</h3>
               <p>
-                Link your account for Google sign-in, Gmail suggestions every 30
-                minutes and optional all-day Calendar events. You choose which
-                events to create.
+                Optional and separate from Google sign-in. Get stage suggestions
+                from Gmail every 30 minutes and add all-day Calendar events you
+                choose. <a href="/privacy#google">What we read and store</a>
               </p>
               {session.google ? (
                 <B
@@ -978,11 +1153,11 @@ function App() {
                     change("google", "DELETE")
                   }
                 >
-                  Disconnect Google
+                  Disconnect Gmail and Calendar
                 </B>
               ) : session.configured ? (
                 <a href="/api/google/link">
-                  Connect Google <ArrowUpRight />
+                  Connect Gmail and Calendar <ArrowUpRight />
                 </a>
               ) : (
                 <p>
@@ -998,12 +1173,55 @@ function App() {
               </p>
               <h3>Personal workspace</h3>
               <p>
-                PostgreSQL storage · Local password sign-in · Excel exports
-                contain job fields only.
+                Your data is visible only to your account. Excel exports contain
+                job fields only.
               </p>
               <a href="/api/docs" target="_blank">
                 API documentation <ArrowUpRight />
               </a>
+              <p>
+                <a href="/privacy">Privacy Policy</a> ·{" "}
+                <a href="/terms">Terms</a>
+              </p>
+              <h2>Delete account</h2>
+              <p>
+                Permanently deletes your account, jobs, resumes and history. This
+                cannot be undone, so export your jobs first.
+              </p>
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = Object.fromEntries(
+                    new FormData(e.currentTarget),
+                  );
+                  if (confirm("Permanently delete your account and all its data?"))
+                    run(async () => {
+                      await api("account/delete", "POST", form);
+                      qc.clear();
+                      location.reload();
+                    });
+                }}
+              >
+                <label>
+                  Type your email to confirm
+                  <input name="email" type="email" required autoComplete="off" />
+                </label>
+                {session.password && (
+                  <label>
+                    Your password
+                    <input
+                      name="password"
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                    />
+                  </label>
+                )}
+                <B variant="outline" disabled={busy}>
+                  <Trash2 /> Delete my account
+                </B>
+              </form>
             </section>
           )}
         </div>

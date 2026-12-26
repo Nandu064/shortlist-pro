@@ -13,6 +13,7 @@ services:
     ports: ["80:80", "443:443"]
     environment:
       SITE_HOST: ${SITE_HOST:?set SITE_HOST}
+      OTHER_HOSTS: ${OTHER_HOSTS:-http://unused.localhost}
     volumes:
       - ./aws/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy:/data

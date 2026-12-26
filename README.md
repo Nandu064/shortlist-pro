@@ -21,14 +21,17 @@ Track applications, plan follow-ups, manage resume versions and see what is work
 
 ## Features
 
+- **Private accounts.** People register with a name, email and password, and see only their own jobs and resumes. Registration can require an invite code.
 - **Seven-stage pipeline.** Saved, Ready to Submit, Applied, Screening, Interview, Offer and Closed, as a searchable table or a drag-and-drop board.
 - **Excel and CSV import.** Choose the sheet and header row, map the columns and preview before saving. Importing the same file again updates existing jobs instead of duplicating them, and never overwrites your edits.
 - **Schedule.** Interviews and follow-ups in one list, with overdue items first.
 - **Analytics.** Applications over time, a stage funnel, and interview rates by source.
 - **Resume library.** Upload PDF, DOCX or TXT files, keep versions, and link each job to the resume you sent.
 - **Excel export.** Download every job as a spreadsheet at any time.
-- **Optional Google integration.** Get stage suggestions from Gmail replies and add dates to Google Calendar. You review every suggestion before it changes anything.
+- **Continue with Google.** Optional sign-in that asks only for a name and email address.
+- **Optional Gmail and Calendar.** Get stage suggestions from Gmail replies and add dates to Google Calendar. You review every suggestion before it changes anything.
 - **Optional AI drafts.** Uses your own OpenAI API key. Nothing is ever sent on your behalf.
+- **Privacy built in.** Privacy and terms pages, no analytics or ads, and self-service account deletion.
 - **Light and dark themes.**
 
 | Board | Analytics |
@@ -47,7 +50,7 @@ cd shortlist-pro
 docker compose up -d --build --wait
 ```
 
-Open <http://localhost:3000> and create a password of at least 10 characters. There is no password recovery, so keep it somewhere safe.
+Open <http://localhost:3000> and create an account. There is no password recovery, so keep your password somewhere safe.
 
 Then click **Import Excel** to bring in an existing tracker, or **Add application** to start fresh.
 
@@ -79,21 +82,22 @@ The defaults work for local use. To change them, copy `.env.example` to `.env` a
 | --- | --- | --- |
 | `APP_URL` | `http://localhost:3000` | Exact address used in the browser |
 | `DB_PASSWORD` | `localdev` | Database password. Set it before the first start; use a URL-safe value |
-| `SETUP_CODE` | empty | When set, the first password can only be created from `<APP_URL>/#setup=<code>` |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | Enables Gmail and Calendar |
+| `INVITE_CODE` | empty | When set, people need this code to register. `<APP_URL>/#invite=<code>` fills it in for them |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | Enables Google sign-in, Gmail and Calendar |
+| `SITE_OPERATOR`, `SITE_CONTACT` | empty | Your name and contact email, shown on the privacy and terms pages |
 | `OPENAI_API_KEY` | empty | Enables AI drafts |
 | `OPENAI_MODEL` | `gpt-4.1-mini` | Model used for AI drafts |
 
 <details>
 <summary><strong>Set up Google</strong></summary>
 
-1. Create a Google Cloud project and enable the Gmail and Calendar APIs.
-2. Configure the OAuth consent screen for your account.
-3. Create a **Web application** OAuth client with the redirect URI `http://localhost:3000/api/google/callback`.
-4. Add the client ID and secret to `.env` and restart.
-5. Sign in to Shortlist Pro and link Google from **Settings**.
+1. Create a Google Cloud project and configure the OAuth consent screen.
+2. Create a **Web application** OAuth client with the redirect URI `<APP_URL>/api/google/callback`, for example `http://localhost:3000/api/google/callback`.
+3. Add the client ID and secret to `.env` and restart. On the AWS server, run `sudo bash /opt/shortlist/aws/google.sh` instead.
 
-The app asks for your email identity, read-only Gmail access and Calendar event access. The worker checks recent matching messages every 30 minutes. Detection relies on English keywords, so it can miss or misread replies.
+That is all **Continue with Google** needs. It asks only for a name, email address and account ID.
+
+Gmail suggestions and Calendar events are a separate connection in **Settings**. To offer them, also enable the Gmail and Calendar APIs. Reading Gmail is a restricted scope, so Google shows a warning and limits the number of users until it has reviewed your app. The worker checks recent matching messages every 30 minutes. Detection relies on English keywords, so it can miss or misread replies.
 
 </details>
 
@@ -134,14 +138,17 @@ docs/      Screenshots
 
 ## Security and privacy
 
-- Built for **one trusted user**. There are no separate accounts or roles.
-- By default the app is reachable only from your own computer.
+- Every record belongs to one account. Requests for another account's data are refused, and automated tests cover this.
+- Whoever runs the server can read its database and backups, so register only on a server you trust.
+- Emails are not verified, and there is no password reset yet.
+- By default, the app is reachable only from your own computer.
 - Passwords are salted and hashed with PBKDF2-SHA256 (600,000 rounds).
 - Sessions use signed, HTTP-only cookies, and changes require a same-origin request.
 - Five failed sign-ins from one address trigger a 15-minute lockout.
-- Backups contain your resumes and personal data. Store them safely.
+- The included privacy policy and terms describe this app as shipped. Review them, and update them if you change how it handles data. They are not legal advice.
+- Backups contain every account's resumes and personal data. Store them safely.
 
-Don't expose the default setup to the internet. It has no HTTPS, and the first visitor sets the password.
+Don't expose the default setup to the internet. It has no HTTPS, and anyone who can open it can register.
 
 ## Development
 
@@ -175,7 +182,7 @@ cd api && python -m pytest -q
 cd web && npm test && npm run build
 ```
 
-The browser test creates a password and sample jobs, so run it only against an empty, disposable workspace:
+The browser test creates an account and sample jobs, so run it only against an empty, disposable workspace:
 
 ```bash
 cd web && npx playwright install chromium && npm run e2e
@@ -184,9 +191,6 @@ cd web && npx playwright install chromium && npm run e2e
 GitHub Actions runs all three suites on every push and pull request.
 
 ## Deploy to AWS
-
-> [!NOTE]
-> This deployment is experimental. The production stack has been tested locally over HTTPS, but the scripts have not yet been run on a live AWS account.
 
 `aws/deploy.sh` creates one `t4g.small` server with CloudFormation and runs the app behind [Caddy](https://caddyserver.com/) with automatic HTTPS. Only ports 80 and 443 are open, there is no SSH, and daily backups are kept in a private S3 bucket for 14 days.
 
@@ -199,9 +203,19 @@ Before you run it:
 ./aws/deploy.sh
 ```
 
-The online workspace starts empty; nothing from your local workspace is uploaded. When it finishes, the script prints a private link for creating your password. Keep that link to yourself until you have used it.
+The online workspace starts empty; nothing from your local workspace is uploaded. When it finishes, the script prints a private invite link for creating accounts. Share it only with people you want on your server.
 
-The script stops unless the account is on the AWS Free plan. The server still uses up Free plan credits.
+To use your own domain, point its `A` record at the server's IP address, then run this on the server. The old address redirects to the new one:
+
+```bash
+sudo bash /opt/shortlist/aws/domain.sh jobs.example.com
+```
+
+`deploy.sh` stops unless the account is on the AWS Free plan. The server still uses up Free plan credits.
+
+## Upgrading from a single-user version
+
+Back up first, then rebuild with `docker compose up -d --build --wait`. On the sign-in page, enter the email you want to use and your **existing password**. Your jobs and resumes move into that account.
 
 ## Troubleshooting
 

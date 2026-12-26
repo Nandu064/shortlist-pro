@@ -3,8 +3,11 @@ import * as X from "@e965/xlsx";
 test.use({viewport:{width:1660,height:950}})
 test("new workspace and spreadsheet import", async ({ page }) => {
   await page.goto("http://localhost:3000");
-  await page.locator("input[type=password]").fill("disposable-test-only");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByLabel("Your name").fill("Test Person");
+  await page.getByLabel("Email").fill("test@example.com");
+  await page.getByLabel("Password").fill("disposable-test-only");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.locator(".avatar")).toHaveText("TP");
   await page.getByText("Import Excel").click();
   const book = X.utils.book_new();
   X.utils.book_append_sheet(

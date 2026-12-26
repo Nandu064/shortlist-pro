@@ -1,4 +1,4 @@
-import os, tempfile
+import json, os, tempfile
 from pathlib import Path
 from fastapi.testclient import TestClient
 
@@ -9,6 +9,11 @@ import main
 import pytest
 
 
+def join(c, email, **extra):
+    body = {"name": "Me", "email": email, "password": "test-pass-123", **extra}
+    return c.post("/api/register", json=body)
+
+
 @pytest.fixture
 def client():
     main.failures.clear()
@@ -16,9 +21,7 @@ def client():
     main.Base.metadata.create_all(main.engine)
     with TestClient(main.app, headers={"x-shortlist": "1"}) as c:
         assert c.get("/api/data").status_code == 401
-        assert c.post(
-            "/api/login", json={"setup": True, "password": "test-pass-123"}
-        ).is_success
+        assert join(c, "me@example.com").is_success
         yield c
 
 
@@ -148,6 +151,7 @@ def test_resume_links_by_filename(client):
 
 def test_older_records_get_new_fields(client):
     with main.Session(main.engine) as s:
+        s.info["user"] = s.scalar(main.sa.select(main.Record.owner))
         s.add(main.Record(kind="job", data={"company": "Old", "status": "Saved"}))
         s.commit()
     assert jobs(client)[0]["priority"] == ""
@@ -157,7 +161,7 @@ def test_password_guesses_are_limited(client):
     def guess(password, ip="1.1.1.1"):
         return client.post(
             "/api/login",
-            json={"setup": False, "password": password},
+            json={"email": "me@example.com", "password": password},
             headers={"x-real-ip": ip},
         ).status_code
 
@@ -168,19 +172,251 @@ def test_password_guesses_are_limited(client):
     assert guess("test-pass-123") == 200
 
 
-def test_setup_can_need_a_code(client, monkeypatch):
-    monkeypatch.setenv("SETUP_CODE", "private-code")
+def test_registering_can_need_an_invite(client, monkeypatch):
+    monkeypatch.setenv("INVITE_CODE", "private-code")
+    for code in ("", "wrong", "é"):
+        assert join(client, "b@example.com", code=code).status_code == 403
+    assert join(client, "b@example.com", code="private-code").is_success
+
+
+def test_one_account_per_email(client):
+    assert join(client, " ME@example.com ").status_code == 409
+    assert join(client, "not-an-email").status_code == 422
+
+
+def test_accounts_cannot_reach_each_other(client, monkeypatch):
+    mine = client.post("/api/jobs", json={"company": "Mine"}).json()
+    cv = client.post(
+        "/api/resumes", files={"file": ("cv.txt", b"my private resume")}
+    ).json()
+    client.put("/api/goal/25")
+    before = client.get("/api/data").json()
+
+    with TestClient(main.app, headers={"x-shortlist": "1"}) as other:
+        assert join(other, "other@example.com").is_success
+        assert other.get("/api/data").json() == {
+            "job": [], "resume": [], "inbox": [], "event": [], "goal": 10,
+        }
+        job, resume = "/api/jobs/" + mine["id"], "/api/resumes/" + cv["id"]
+        for r in (
+            other.put(job, json={"company": "Taken"}),
+            other.delete(job),
+            other.get(resume),
+            other.delete(resume),
+            other.post("/api/assist/" + mine["id"] + "/prep"),
+            other.post("/api/calendar/" + mine["id"]),
+        ):
+            assert r.status_code == 404
+        # Same file name and same job stay separate, and versions start at 1.
+        up = {"file": ("cv.txt", b"theirs")}
+        assert other.post("/api/resumes", files=up).json()["version"] == 1
+        assert load(other, company="Mine", role="").json()["added"] == 1
+        other.put("/api/goal/5")
+
+        # Pointing a job at someone else's resume must not send its text to the AI.
+        sent = {}
+
+        def post(url, **k):
+            sent.update(k["json"])
+            raise main.httpx.HTTPError("stop")
+
+        monkeypatch.setenv("OPENAI_API_KEY", "test")
+        monkeypatch.setattr(main.httpx, "post", post)
+        trick = other.post(
+            "/api/jobs", json={"company": "X", "resume": cv["id"]}
+        ).json()
+        other.post("/api/assist/" + trick["id"] + "/prep")
+        assert sent and "my private resume" not in sent["input"]
+    assert client.get("/api/data").json() == before
+
+
+def test_writes_to_another_account_are_refused(client):
+    client.post("/api/jobs", json={"company": "Mine"})
     with main.Session(main.engine) as s:
-        s.delete(s.get(main.Record, "owner"))
-        s.commit()
-    body = {"setup": True, "password": "someone-else-1"}
-    for code in ({}, {"code": ""}, {"code": "wrong"}, {"code": "é"}):
-        assert client.post("/api/login", json=body | code).status_code == 403
-    assert not client.get("/api/session").json()["registered"]
-    assert client.post("/api/login", json=body | {"code": "private-code"}).is_success
-    # The code is useless once a password exists.
-    again = client.post("/api/login", json=body | {"code": "private-code"})
-    assert again.status_code == 409
+        s.info["user"] = "intruder"
+        a = s.scalar(main.sa.select(main.Record).where(main.Record.kind == "job"))
+        a.data = {"company": "Changed"}
+        with pytest.raises(RuntimeError):
+            s.commit()
+
+
+def test_profile(client):
+    new = {"name": "New Name", "email": "new@example.com"}
+    assert client.put("/api/profile", json=new).status_code == 403
+    client.post("/api/jobs", json={"company": "Kept"})
+    ok = client.put("/api/profile", json={**new, "password": "test-pass-123"})
+    assert ok.is_success and client.get("/api/session").json()["name"] == "New Name"
+    client.post("/api/logout")
+    body = {"email": "new@example.com", "password": "test-pass-123"}
+    assert client.post("/api/login", json=body).is_success
+    assert jobs(client)[0]["company"] == "Kept"
+    old = {**body, "email": "me@example.com"}
+    assert client.post("/api/login", json=old).status_code == 401
+
+
+def test_older_workspace_becomes_an_account(tmp_path, monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+
+    url = "sqlite:///" + str(tmp_path / "old.db")
+    monkeypatch.setenv("DATABASE_URL", url)
+    config = Config("alembic.ini")
+    command.upgrade(config, "0001")
+    engine = main.sa.create_engine(url)
+    auth = {"salt": "aa", "digest": main.hashed("old-password", "aa")}
+    rows = [
+        ("owner", "auth", auth),
+        ("goal", "goal", {"value": 7}),
+        ("j1", "job", {"company": "Old", "status": "Saved"}),
+        ("mail-1", "inbox", {"hidden": True}),
+    ]
+    with engine.begin() as c:
+        for id, kind, data in rows:
+            c.execute(
+                main.sa.text("INSERT INTO records VALUES (:i, :k, :d, NULL, 1)"),
+                {"i": id, "k": kind, "d": json.dumps(data)},
+            )
+    command.upgrade(config, "head")
+    monkeypatch.setattr(main, "engine", engine)
+    main.failures.clear()
+    with TestClient(main.app, headers={"x-shortlist": "1"}) as c:
+        assert c.get("/api/session").json()["upgrade"]
+        # Someone who registers first gets an empty account, not the old workspace.
+        assert join(c, "first@example.com").is_success
+        assert c.get("/api/data").json()["job"] == []
+        body = {"email": "me@example.com", "password": "wrong-password"}
+        assert c.post("/api/login", json=body).status_code == 401
+        body["password"] = "old-password"
+        assert c.post("/api/login", json=body).is_success
+        d = c.get("/api/data").json()
+        assert (d["goal"], d["job"][0]["company"], len(d["inbox"])) == (7, "Old", 1)
+        assert not c.get("/api/session").json()["upgrade"]
+        assert c.post("/api/login", json=body).is_success
+
+
+@pytest.fixture
+def google(monkeypatch):
+    """Stands in for Google. Returns a function that completes a sign-in."""
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "id")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "secret")
+    revoked = []
+
+    def post(url, data, **k):
+        if url.endswith("/revoke"):
+            revoked.append(data["token"])
+        return main.httpx.Response(
+            200, json={"access_token": "a", "refresh_token": "refresh"}
+        )
+
+    def sign_in(c, sub, email, mode="login", verified=True, query="", **changes):
+        user = {"sub": sub, "email": email, "email_verified": verified, "name": "Gia"}
+        monkeypatch.setattr(main.httpx, "post", post)
+        monkeypatch.setattr(
+            main.httpx, "get", lambda *a, **k: main.httpx.Response(200, json=user)
+        )
+        r = c.get("/api/google/" + mode + query, follow_redirects=False)
+        sent = dict(main.urllib.parse.parse_qsl(r.headers["location"].split("?")[1]))
+        params = {"state": sent["state"], "code": "x", **changes}
+        r = c.get("/api/google/callback", params=params, follow_redirects=False)
+        return r.headers["location"].partition("problem=")[2] or "ok", sent["scope"]
+
+    sign_in.revoked = revoked
+    return sign_in
+
+
+def visit():
+    return TestClient(main.app, headers={"x-shortlist": "1"})
+
+
+def me(c):
+    return c.get("/api/session").json()
+
+
+def test_google_creates_an_account_and_signs_back_in(client, google):
+    with visit() as c:
+        result, scope = google(c, "g1", "Gia@Example.com")
+        assert result == "ok" and scope == "openid email profile"
+        assert (me(c)["name"], me(c)["email"]) == ("Gia", "gia@example.com")
+        assert not me(c)["password"] and jobs(c) == []
+        c.post("/api/jobs", json={"company": "Hers"})
+    with visit() as c:
+        # The Google account decides, even if its email address has changed.
+        assert google(c, "g1", "renamed@example.com")[0] == "ok"
+        assert jobs(c)[0]["company"] == "Hers"
+        body = {"email": "gia@example.com", "password": "anything-at-all"}
+        assert c.post("/api/login", json=body).status_code == 401
+
+
+def test_google_never_takes_over_a_password_account(client, google):
+    with visit() as c:
+        assert google(c, "g1", "me@example.com")[0] == "exists"
+        assert not me(c)["active"]
+    assert google(client, "g1", "me@example.com", "connect")[0] == "ok"
+    with visit() as c:
+        assert google(c, "g1", "me@example.com")[0] == "ok" and me(c)["password"]
+    with visit() as c:
+        join(c, "other@example.com")
+        assert google(c, "g1", "me@example.com", "connect")[0] == "taken"
+
+
+def test_google_refusals(client, google, monkeypatch):
+    with visit() as c:
+        assert google(c, "g1", "g@example.com", verified=False)[0] == "failed"
+        assert google(c, "g1", "g@example.com", state="forged")[0] == "expired"
+        assert google(c, "g1", "g@example.com", code="")[0] == "cancelled"
+        monkeypatch.setenv("INVITE_CODE", "private-code")
+        assert google(c, "g1", "g@example.com")[0] == "invite"
+        assert google(c, "g1", "g@example.com", query="?invite=no")[0] == "invite"
+        assert not me(c)["active"]
+        query = "?invite=private-code"
+        assert google(c, "g1", "g@example.com", query=query)[0] == "ok"
+    with visit() as c:
+        assert google(c, "g1", "g@example.com")[0] == "ok"
+
+
+def test_gmail_is_a_separate_connection(client, google):
+    result, scope = google(client, "g1", "me@example.com", "link")
+    assert result == "ok" and "gmail.readonly" in scope and me(client)["google"]
+    assert client.delete("/api/google/connect").status_code == 400
+    assert client.delete("/api/google").is_success and google.revoked == ["refresh"]
+    assert client.delete("/api/google/connect").is_success
+    assert not me(client)["google_login"]
+
+
+def test_changing_password_signs_out_other_devices(client):
+    body = {"email": "me@example.com", "password": "test-pass-123"}
+    with visit() as other:
+        assert other.post("/api/login", json=body).is_success
+        new = {"current": "wrong-password", "password": "brand-new-pass"}
+        assert client.put("/api/password", json=new).status_code == 403
+        new["current"] = "test-pass-123"
+        assert client.put("/api/password", json=new).is_success
+        assert me(client)["active"] and not me(other)["active"]
+        assert other.post("/api/login", json=body).status_code == 401
+        body["password"] = "brand-new-pass"
+        assert other.post("/api/login", json=body).is_success
+
+
+def test_deleting_an_account_removes_everything(client, google):
+    client.post("/api/jobs", json={"company": "Gone"})
+    client.post("/api/resumes", files={"file": ("cv.txt", b"text")})
+    google(client, "g1", "me@example.com", "link")
+    with visit() as other:
+        join(other, "other@example.com")
+        other.post("/api/jobs", json={"company": "Stays"})
+        body = {"email": "me@example.com", "password": "wrong-password"}
+        assert client.post("/api/account/delete", json=body).status_code == 403
+        body["password"] = "test-pass-123"
+        wrong = {**body, "email": "other@example.com"}
+        assert client.post("/api/account/delete", json=wrong).status_code == 403
+        assert client.post("/api/account/delete", json=body).is_success
+        assert google.revoked == ["refresh"] and not me(client)["active"]
+        assert client.post("/api/login", json=body).status_code == 401
+        assert jobs(other)[0]["company"] == "Stays"
+        with main.Session(main.engine) as s:
+            owners = set(s.scalars(main.sa.select(main.Record.owner)))
+        assert len(owners) == 1
+        assert join(client, "me@example.com").is_success and jobs(client) == []
 
 
 def test_docs_are_private_online(client, monkeypatch):

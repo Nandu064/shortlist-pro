@@ -2,12 +2,12 @@ import os, io, time, hashlib, secrets, base64, re, urllib.parse
 from pathlib import Path
 from uuid import uuid4
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 import sqlalchemy as sa
 from sqlalchemy.orm import Session, DeclarativeBase
 from fastapi import FastAPI, Request, Response, HTTPException, Depends, UploadFile
 from fastapi.responses import RedirectResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 from cryptography.fernet import Fernet
 from celery import Celery
 import httpx, jwt
@@ -28,6 +28,7 @@ class Record(Base):
     __tablename__ = "records"
     id = sa.Column(sa.String(100), primary_key=True, default=lambda: str(uuid4()))
     kind = sa.Column(sa.String(32), index=True, nullable=False)
+    owner = sa.Column(sa.String(100), index=True, nullable=False)
     data = sa.Column(sa.JSON, nullable=False)
     blob = sa.orm.deferred(sa.Column(sa.LargeBinary))
     updated = sa.Column(sa.Float, default=time.time, onupdate=time.time)
@@ -52,6 +53,7 @@ vault = Fernet(secret)
 origin = env("APP_URL", "http://localhost:3000")
 online = origin.startswith("https:")
 TRIES, WINDOW = 5, 900
+TERMS = "2026-12-25"  # Date of the current terms and privacy policy.
 failures: dict[str, list[float]] = {}
 app = FastAPI(
     title="Shortlist",
@@ -62,9 +64,21 @@ app = FastAPI(
 worker = Celery("shortlist", broker=env("REDIS_URL", "redis://localhost:6379/0"))
 
 
-def db():
+def db(r: Request):
     with Session(engine, expire_on_commit=False) as s:
+        s.info["user"] = r.state.user
         yield s
+
+
+@sa.event.listens_for(Session, "before_flush")
+def keep_private(s, *_):
+    """Last line of defence: a session can only write its own user's records."""
+    user = s.info.get("user")
+    for a in s.new:
+        a.owner = a.owner or user
+    for a in [*s.new, *s.dirty, *s.deleted]:
+        if not user or a.owner != user:
+            raise RuntimeError("Record belongs to another account")
 
 
 DB = Depends(db)
@@ -75,20 +89,35 @@ def check(ok, msg, code=400):
         raise HTTPException(code, msg)
 
 
+def login_id(email):
+    # The email decides the ID, so the database itself prevents duplicate accounts.
+    return "login-" + hashlib.sha256(email.encode()).hexdigest()
+
+
+def login_of(s, user):
+    return s.scalar(
+        sa.select(Record).where(Record.kind == "login", Record.owner == user)
+    )
+
+
+def session_key(a):
+    # Changes with the password, which signs out every other device.
+    return hashlib.sha256(a.data["salt"].encode()).hexdigest()[:16]
+
+
 def signed(r):
     try:
-        return (
-            jwt.decode(r.cookies.get("session", ""), secret, algorithms=["HS256"])[
-                "sub"
-            ]
-            == "owner"
-        )
+        t = jwt.decode(r.cookies.get("session", ""), secret, algorithms=["HS256"])
     except jwt.InvalidTokenError:
-        return False
+        return None
+    with Session(engine) as s:
+        a = login_of(s, t["sub"])
+        return a.owner if a and t.get("key") == session_key(a) else None
 
 
 @app.middleware("http")
 async def guard(r: Request, call_next):
+    r.state.user = signed(r)
     if r.method not in ("GET", "HEAD") and (
         r.headers.get("origin", origin) != origin or r.headers.get("x-shortlist") != "1"
     ):
@@ -96,23 +125,28 @@ async def guard(r: Request, call_next):
     public = {
         "/api/session",
         "/api/login",
+        "/api/register",
         "/api/google/callback",
         "/api/google/login",
     }
     if not online:
         public |= {"/api/docs", "/api/openapi.json"}
-    if r.url.path not in public and not signed(r):
+    if r.url.path not in public and not r.state.user:
         return JSONResponse({"detail": "Sign in again"}, 401)
     out = await call_next(r)
     out.headers["Cache-Control"] = "no-store"
     return out
 
 
-def login_cookie(out):
+def login_cookie(out, a):
     out.set_cookie(
         "session",
         jwt.encode(
-            {"sub": "owner", "exp": int(time.time()) + 604800},
+            {
+                "sub": a.owner,
+                "key": session_key(a),
+                "exp": int(time.time()) + 604800,
+            },
             secret,
             algorithm="HS256",
         ),
@@ -124,50 +158,193 @@ def login_cookie(out):
 
 
 @app.get("/api/session")
-def session(r: Request, s: Session = DB):
+def session(s: Session = DB):
+    user = s.info["user"]
+    me = login_of(s, user).data if user else {}
     return dict(
-        active=signed(r),
-        registered=bool(s.get(Record, "owner")),
-        google=bool(s.get(Record, "google")),
+        active=bool(user),
+        name=me.get("name", ""),
+        email=me.get("email", ""),
+        password=bool(me.get("digest")),
+        google_login=bool(me.get("google")),
+        registered=bool(
+            s.scalar(sa.select(Record.id).where(Record.kind == "login").limit(1))
+        ),
+        upgrade=bool(s.get(Record, "owner")),
+        invite=bool(env("INVITE_CODE")),
+        google=bool(user and s.get(Record, "google-" + user)),
         configured=bool(env("GOOGLE_CLIENT_ID") and env("GOOGLE_CLIENT_SECRET")),
         ai=bool(env("OPENAI_API_KEY")),
     )
 
 
+def clean_email(value):
+    value = value.strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+        raise ValueError("Enter a valid email address")
+    return value
+
+
+Email = Annotated[str, Field(max_length=254), AfterValidator(clean_email)]
+Name = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
+]
+
+
 class Login(BaseModel):
+    email: Email
     password: str = Field(min_length=10, max_length=256)
-    setup: bool
+
+
+class Register(Login):
+    name: Name
     code: str = ""
 
 
-@app.post("/api/login")
-def login(body: Login, r: Request, out: Response, s: Session = DB):
+class Profile(BaseModel):
+    name: Name
+    email: Email
+    password: str = Field("", max_length=256)
+
+
+def hashed(password, salt):
+    return hashlib.pbkdf2_hmac(
+        "sha256", password.encode(), salt.encode(), 600000
+    ).hex()
+
+
+def matches(a, password):
+    # Hash even when there is no account, so timing does not reveal who has one.
+    known = a.data.get("digest", "") if a else ""
+    digest = hashed(password, a.data["salt"] if known else "none")
+    return bool(known) and secrets.compare_digest(known, digest)
+
+
+def visitor(r):
     # Online, Caddy sets X-Real-IP itself, so a visitor cannot fake it.
     who, now = r.headers.get("x-real-ip", "local"), time.time()
     for k in [k for k, v in failures.items() if v[-1] < now - WINDOW]:
         del failures[k]
     recent = [t for t in failures.get(who, []) if t > now - WINDOW]
     check(len(recent) < TRIES, "Too many attempts. Try again in 15 minutes.", 429)
-    a = s.get(Record, "owner")
-    check(
-        a or secrets.compare_digest(body.code.encode(), env("SETUP_CODE", "").encode()),
-        "Open the private setup link to create this workspace",
-        403,
-    )
-    check(bool(a) != body.setup, "Reload to continue", 409)
-    salt = a.data["salt"] if a else secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac(
-        "sha256", body.password.encode(), salt.encode(), 600000
-    ).hex()
-    if a:
-        if not secrets.compare_digest(a.data["digest"], digest):
-            failures[who] = recent + [now]
-            raise HTTPException(401, "Incorrect password")
-        failures.pop(who, None)
-    else:
-        s.add(Record(id="owner", kind="auth", data=dict(salt=salt, digest=digest)))
+    return who
+
+
+def failed(who, msg, code):
+    failures.setdefault(who, []).append(time.time())
+    raise HTTPException(code, msg)
+
+
+def save_login(s, user, data):
+    s.info["user"] = user
+    a = Record(id=login_id(data["email"]), kind="login", data=data)
+    s.add(a)
+    try:
         s.commit()
-    login_cookie(out)
+    except sa.exc.IntegrityError:
+        raise HTTPException(409, "An account with this email already exists")
+    return a
+
+
+def invited(code):
+    invite = env("INVITE_CODE", "")
+    return not invite or secrets.compare_digest(code.encode(), invite.encode())
+
+
+@app.post("/api/register")
+def register(body: Register, r: Request, out: Response, s: Session = DB):
+    who = visitor(r)
+    if not invited(body.code):
+        failed(who, "Check your invite code", 403)
+    salt = secrets.token_hex(16)
+    a = save_login(
+        s,
+        str(uuid4()),
+        dict(
+            name=body.name,
+            email=body.email,
+            salt=salt,
+            digest=hashed(body.password, salt),
+            agreed=TERMS,
+        ),
+    )
+    login_cookie(out, a)
+    return True
+
+
+@app.post("/api/login")
+def login(body: Login, r: Request, out: Response, s: Session = DB):
+    who = visitor(r)
+    a = s.get(Record, login_id(body.email))
+    old = None if a else s.get(Record, "owner")
+    if not matches(a or old, body.password):
+        failed(who, "Incorrect email or password", 401)
+    failures.pop(who, None)
+    if old:
+        # A workspace from before accounts existed: keep its data, add the email.
+        s.info["user"] = "owner"
+        s.delete(old)
+        a = save_login(
+            s,
+            "owner",
+            {**old.data, "name": "", "email": body.email, "agreed": TERMS},
+        )
+    login_cookie(out, a)
+    return True
+
+
+@app.put("/api/profile")
+def profile(body: Profile, r: Request, s: Session = DB):
+    a = login_of(s, s.info["user"])
+    data = {**a.data, "name": body.name, "email": body.email}
+    if body.email == a.data["email"]:
+        a.data = data
+        s.commit()
+        return True
+    check(a.data.get("digest"), "Set a password before changing your email", 403)
+    who = visitor(r)
+    if not matches(a, body.password):
+        failed(who, "Enter your current password to change your email", 403)
+    s.delete(a)
+    save_login(s, a.owner, data)
+    return True
+
+
+class NewPassword(BaseModel):
+    current: str = Field("", max_length=256)
+    password: str = Field(min_length=10, max_length=256)
+
+
+@app.put("/api/password")
+def set_password(body: NewPassword, r: Request, out: Response, s: Session = DB):
+    a = login_of(s, s.info["user"])
+    who = visitor(r)
+    if a.data.get("digest") and not matches(a, body.current):
+        failed(who, "Current password is incorrect", 403)
+    salt = secrets.token_hex(16)
+    a.data = {**a.data, "salt": salt, "digest": hashed(body.password, salt)}
+    s.commit()
+    login_cookie(out, a)
+    return True
+
+
+class Goodbye(BaseModel):
+    email: Email
+    password: str = Field("", max_length=256)
+
+
+@app.post("/api/account/delete")
+def delete_account(body: Goodbye, r: Request, out: Response, s: Session = DB):
+    user = s.info["user"]
+    a = login_of(s, user)
+    who = visitor(r)
+    check(body.email == a.data["email"], "Email does not match this account", 403)
+    if a.data.get("digest") and not matches(a, body.password):
+        failed(who, "Incorrect password", 403)
+    revoke(s)
+    s.execute(sa.delete(Record).where(Record.owner == user))
+    s.commit()
+    out.delete_cookie("session")
     return True
 
 
@@ -179,13 +356,17 @@ def logout(out: Response):
 
 def get(s, id, kind="job"):
     a = s.get(Record, id)
-    check(a and a.kind == kind, "Record unavailable", 404)
+    check(
+        a and a.kind == kind and a.owner == s.info["user"], "Record unavailable", 404
+    )
     return a
 
 
 def records(s, kind):
     return s.scalars(
-        sa.select(Record).where(Record.kind == kind).order_by(Record.updated.desc())
+        sa.select(Record)
+        .where(Record.kind == kind, Record.owner == s.info["user"])
+        .order_by(Record.updated.desc())
     ).all()
 
 
@@ -193,13 +374,14 @@ def records(s, kind):
 def data(s: Session = DB):
     return {
         k: [a.out() for a in records(s, k)] for k in ("job", "resume", "inbox", "event")
-    } | {"goal": (s.get(Record, "goal") or Record(data={"value": 10})).data["value"]}
+    } | {"goal": next((a.data["value"] for a in records(s, "goal")), 10)}
 
 
 @app.put("/api/goal/{value}")
 def goal(value: int, s: Session = DB):
     check(1 <= value <= 10000, "Invalid goal")
-    s.merge(Record(id="goal", kind="goal", data={"value": value}))
+    user = s.info["user"]
+    s.merge(Record(id="goal-" + user, owner=user, kind="goal", data={"value": value}))
     s.commit()
 
 
@@ -461,8 +643,9 @@ def assist(id: str, mode: str, s: Session = DB):
     }
     check(mode in prompts, "Invalid request")
     check(env("OPENAI_API_KEY"), "Add OPENAI_API_KEY in .env first")
-    resume = s.get(Record, d["resume"]) if d["resume"] else None
-    text = resume.data["text"] if resume and resume.kind == "resume" else ""
+    text = next(
+        (a.data["text"] for a in records(s, "resume") if a.id == d["resume"]), ""
+    )
     if mode in ("match", "tailor"):
         check(
             text and d["description"],
@@ -501,10 +684,10 @@ client = lambda: dict(
 callback = origin + "/api/google/callback"
 
 
-def oauth_start(mode):
+def oauth_start(mode, user=None, invite=""):
     check(all(client().values()), "Configure Google credentials first")
     state = secrets.token_urlsafe(32)
-    scopes = "openid email" + (
+    scopes = "openid email profile" + (
         " https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events"
         if mode == "link"
         else ""
@@ -524,7 +707,13 @@ def oauth_start(mode):
     out.set_cookie(
         "oauth",
         jwt.encode(
-            dict(state=state, mode=mode, exp=int(time.time()) + 600),
+            dict(
+                state=state,
+                mode=mode,
+                user=user,
+                invite=invite,
+                exp=int(time.time()) + 600,
+            ),
             secret,
             algorithm="HS256",
         ),
@@ -536,13 +725,18 @@ def oauth_start(mode):
 
 
 @app.get("/api/google/link")
-def link():
-    return oauth_start("link")
+def link(r: Request):
+    return oauth_start("link", r.state.user)
+
+
+@app.get("/api/google/connect")
+def connect(r: Request):
+    return oauth_start("connect", r.state.user)
 
 
 @app.get("/api/google/login")
-def google_login():
-    return oauth_start("login")
+def google_login(invite: str = ""):
+    return oauth_start("login", invite=invite[:200])
 
 
 def token(**data):
@@ -553,52 +747,123 @@ def token(**data):
     return r.json()
 
 
-@app.get("/api/google/callback")
-def complete(r: Request, state: str, code: str, s: Session = DB):
-    try:
-        info = jwt.decode(r.cookies.get("oauth", ""), secret, algorithms=["HS256"])
-    except jwt.InvalidTokenError:
-        raise HTTPException(403, "Expired sign in")
-    check(info["state"] == state, "Invalid state", 403)
-    t = token(code=code, grant_type="authorization_code", redirect_uri=callback)
-    u = httpx.get(
-        "https://openidconnect.googleapis.com/v1/userinfo",
-        headers={"Authorization": "Bearer " + t["access_token"]},
-    ).json()
-    check(u.get("sub") and u.get("email_verified"), "Unverified account", 403)
+class Problem(Exception):
+    """A sign-in problem. The web app turns the code into a message."""
+
+
+def need(ok, code):
+    if not ok:
+        raise Problem(code)
+
+
+def google_account(r, s, info, u, t):
+    """Return the login for this Google user, creating or linking it if allowed."""
+    known = next(
+        (
+            a
+            for a in s.scalars(sa.select(Record).where(Record.kind == "login"))
+            if a.data.get("google") == u["sub"]
+        ),
+        None,
+    )
+    if info["mode"] == "login":
+        if known:
+            return known
+        email = u["email"].strip().lower()
+        # Our own emails are not verified, so never join accounts by email alone.
+        need(not s.get(Record, login_id(email)), "exists")
+        need(invited(info["invite"]), "invite")
+        name = (u.get("name") or "").strip()[:80] or email.split("@")[0][:80]
+        data = dict(
+            name=name,
+            email=email,
+            salt=secrets.token_hex(16),
+            google=u["sub"],
+            agreed=TERMS,
+        )
+        return save_login(s, str(uuid4()), data)
+    user = r.state.user
+    need(user and user == info["user"], "expired")
+    need(not known or known.owner == user, "taken")
+    a = login_of(s, user)
+    a.data = {**a.data, "google": u["sub"]}
     if info["mode"] == "link":
-        check(signed(r) and t.get("refresh_token"), "Sign in and grant access", 403)
+        need(t.get("refresh_token"), "failed")
         s.merge(
             Record(
-                id="google",
-                kind="auth",
+                id="google-" + user,
+                owner=user,
+                kind="google",
                 data={"sub": u["sub"]},
                 blob=vault.encrypt(t["refresh_token"].encode()),
             )
         )
-        s.commit()
-    else:
-        check(
-            get(s, "google", "auth").data["sub"] == u["sub"],
-            "Account does not match",
-            403,
-        )
-    out = RedirectResponse(origin)
+    s.commit()
+    return a
+
+
+@app.get("/api/google/callback")
+def complete(r: Request, state: str = "", code: str = "", s: Session = DB):
+    try:
+        need(code, "cancelled")
+        info = jwt.decode(r.cookies.get("oauth", ""), secret, algorithms=["HS256"])
+        need(secrets.compare_digest(info["state"].encode(), state.encode()), "expired")
+        t = token(code=code, grant_type="authorization_code", redirect_uri=callback)
+        u = httpx.get(
+            "https://openidconnect.googleapis.com/v1/userinfo",
+            headers={"Authorization": "Bearer " + t["access_token"]},
+        ).json()
+        need(u.get("sub") and u.get("email") and u.get("email_verified"), "failed")
+        a = google_account(r, s, info, u, t)
+        out = RedirectResponse(origin)
+        login_cookie(out, a)
+    except Problem as e:
+        out = RedirectResponse(origin + "/?problem=" + str(e))
+    except jwt.InvalidTokenError:
+        out = RedirectResponse(origin + "/?problem=expired")
+    except (HTTPException, httpx.HTTPError):
+        out = RedirectResponse(origin + "/?problem=failed")
     out.delete_cookie("oauth")
-    login_cookie(out)
     return out
+
+
+def revoke(s):
+    """Withdraw our Gmail and Calendar access at Google. Best effort."""
+    a = s.get(Record, "google-" + s.info["user"])
+    if a:
+        try:
+            httpx.post(
+                "https://oauth2.googleapis.com/revoke",
+                data={"token": vault.decrypt(a.blob).decode()},
+                timeout=10,
+            )
+        except httpx.HTTPError:
+            pass
 
 
 @app.delete("/api/google")
 def disconnect(s: Session = DB):
-    s.delete(get(s, "google", "auth"))
+    a = get(s, "google-" + s.info["user"], "google")
+    revoke(s)
+    s.delete(a)
     for a in records(s, "inbox"):
         s.delete(a)
     s.commit()
 
 
+@app.delete("/api/google/connect")
+def remove_google_login(s: Session = DB):
+    a = login_of(s, s.info["user"])
+    check(a.data.get("digest"), "Set a password first, or you could not sign in")
+    check(
+        not s.get(Record, "google-" + a.owner), "Disconnect Gmail and Calendar first"
+    )
+    a.data = {k: v for k, v in a.data.items() if k != "google"}
+    s.commit()
+
+
 def auth(s):
-    a = get(s, "google", "auth")
+    a = get(s, "google-" + s.info["user"], "google")
     return {
         "Authorization": "Bearer "
         + token(
@@ -644,7 +909,7 @@ def sync(s: Session = DB):
     )
     check(r.is_success, "Gmail access failed")
     for item in r.json().get("messages", []):
-        key = "mail-" + item["id"]
+        key = "mail-" + s.info["user"] + "-" + item["id"]
         if s.get(Record, key):
             continue
         m = httpx.get(
@@ -695,8 +960,14 @@ def dismiss(id: str, s: Session = DB):
 @worker.task
 def poll():
     with Session(engine) as s:
-        if s.get(Record, "google"):
-            sync(s)
+        users = s.scalars(sa.select(Record.owner).where(Record.kind == "google")).all()
+    for user in users:
+        with Session(engine) as s:
+            s.info["user"] = user
+            try:
+                sync(s)
+            except (HTTPException, httpx.HTTPError) as e:
+                print("Inbox check failed for one account:", type(e).__name__)
 
 
 worker.conf.beat_schedule = {"inbox": {"task": poll.name, "schedule": 1800.0}}

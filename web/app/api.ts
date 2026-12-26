@@ -14,7 +14,7 @@ export async function api(path: string, method = "GET", data?: unknown) {
     throw Error(
       typeof value?.detail === "string"
         ? value.detail
-        : value?.detail?.[0]?.msg ||
+        : value?.detail?.[0]?.msg?.replace("Value error, ", "") ||
             "Request failed. Check the API and try again.",
     );
   return value;

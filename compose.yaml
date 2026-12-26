@@ -7,7 +7,7 @@ x-api: &api
     APP_URL: ${APP_URL:-http://localhost:3000}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-    SETUP_CODE: ${SETUP_CODE:-}
+    INVITE_CODE: ${INVITE_CODE:-}
     OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
   volumes:
@@ -44,6 +44,9 @@ services:
       redis: {condition: service_started}
   web:
     build: ./web
+    environment:
+      SITE_OPERATOR: ${SITE_OPERATOR:-}
+      SITE_CONTACT: ${SITE_CONTACT:-}
     ports: ["127.0.0.1:3000:3000"]
     depends_on:
       api: {condition: service_healthy}

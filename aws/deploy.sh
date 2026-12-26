@@ -32,4 +32,4 @@ id=$(aws ssm send-command --instance-ids "$SERVER" --document-name AWS-RunShellS
 result() { aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER" --query "$1" --output text 2>/dev/null; }
 while s=$(result Status || echo Pending); [[ $s = Pending || $s = InProgress || $s = Delayed ]]; do sleep 10; done
 if [ "$s" != Success ]; then result StandardOutputContent | tail -20; result StandardErrorContent | tail -20; exit 1; fi
-result StandardOutputContent | grep "https://$HOST"
+result StandardOutputContent | grep "https://"

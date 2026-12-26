@@ -11,3 +11,8 @@
 		header_up X-Real-IP {remote_host}
 	}
 }
+
+# Other names for this site, such as www or an older address.
+{$OTHER_HOSTS} {
+	redir https://{$SITE_HOST}{uri}
+}
