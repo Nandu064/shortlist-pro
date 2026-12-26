@@ -70,6 +70,8 @@ import {
   duplicate,
   age,
   silent,
+  scores,
+  enough,
   priorities,
   Job,
   Key,
@@ -815,6 +817,59 @@ function App() {
         All caught up. Add an interview or follow-up date to a job to see it
         here.
       </p>
+    );
+  }
+  function versus() {
+    const { rows, none } = scores(
+      sent,
+      resumes.map((r) => ({ id: r.id, name: title(r) })),
+      reached,
+    );
+    return (
+      <section className="panel stack">
+        <h2>By resume</h2>
+        {!resumes.length ? (
+          <p>
+            Upload your resumes and choose one for each job to see which gets
+            more interviews.
+          </p>
+        ) : (
+          <>
+            <div className="scroll">
+              <table className="scores">
+                <thead>
+                  <tr>
+                    {["Resume", "Applied", "Interviews", "Offers", "Rate"].map(
+                      (k) => (
+                        <th key={k}>{k}</th>
+                      ),
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...rows, ...(none.sent ? [none] : [])].map((r) => (
+                    <tr key={r.id} className={r.few || !r.id ? "few" : ""}>
+                      <th scope="row">
+                        {r.name}
+                        {r.id && r.few && <small>Too few to judge</small>}
+                      </th>
+                      <td>{r.sent}</td>
+                      <td>{r.interviews}</td>
+                      <td>{r.offers}</td>
+                      <td>{r.sent ? r.rate + "%" : "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Rate is how many applications led to an interview or offer. A
+              resume needs at least {enough} applications for a fair
+              comparison.
+            </p>
+          </>
+        )}
+      </section>
     );
   }
   const suggestions = (list: Job[]) => (
@@ -1593,6 +1648,7 @@ function App() {
                   ))}
                 </section>
               </div>
+              {versus()}
             </>
           )}
           {page === 5 && (

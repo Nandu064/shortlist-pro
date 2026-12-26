@@ -424,6 +424,24 @@ small {
 .bulk select {
   width: auto;
 }
+.scores th:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.scores tbody th {
+  text-align: left;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+}
+.scores tr > :not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.scores .few td,
+.scores .few small {
+  color: var(--muted);
+}
 .nudge {
   flex-wrap: wrap;
   gap: 6px 14px;
@@ -1163,6 +1181,13 @@ progress::-moz-progress-bar {
   }
   .lane button .logo {
     grid-row: span 2;
+  }
+  .scores th,
+  .scores td {
+    padding: 12px 5px;
+  }
+  .scores thead th {
+    font-size: 11px;
   }
   .jobs .age {
     text-align: right;
