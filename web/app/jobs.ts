@@ -225,15 +225,19 @@ export const replied = (j: Job, events: Event[]) =>
 export function waits(list: Job[], events: Event[]) {
   return list
     .flatMap((j) => {
-      const moves = events
+      // A job added or reopened after a reply has no known first date.
+      const first = events
         .filter(
-          (e) =>
-            e.job === j.id && /→ (Screening|Interview|Offer)$/.test(e.label),
+          (e) => e.job === j.id && /Screening|Interview|Offer/.test(e.label),
         )
-        .map((e) => e.updated);
-      if (!j.applied || !moves.length) return [];
+        .sort((a, b) => a.updated - b.updated)[0];
+      if (
+        !j.applied ||
+        !/^(Saved|Ready to Submit|Applied) → /.test(first?.label || "")
+      )
+        return [];
       const days =
-        since(j.applied) - since(iso(new Date(Math.min(...moves) * 1000)));
+        since(j.applied) - since(iso(new Date(first.updated * 1000)));
       return days < 0 ? [] : [days];
     })
     .sort((a, b) => a - b);

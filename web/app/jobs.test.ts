@@ -235,6 +235,16 @@ it("reads replies from the history", () => {
     "Applied",
   ]);
   expect(waits(list, events)).toEqual([4, 10]);
+  // The first reply came before these jobs were added, or before the reopening.
+  const late = [make("added", { status: "Interview" }), make("reopened")];
+  expect(
+    waits(late, [
+      { job: "added", label: "Created · Screening", updated: at(-10) },
+      { job: "added", label: "Screening → Interview", updated: at(0) },
+      { job: "reopened", label: "Created · Closed", updated: at(-9) },
+      { job: "reopened", label: "Closed → Interview", updated: at(0) },
+    ]),
+  ).toEqual([]);
   expect(middle([4, 10])).toBe(7);
   expect(middle([1, 3, 50])).toBe(3);
   expect(replies(list, "source", events)).toEqual([
