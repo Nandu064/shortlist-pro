@@ -52,4 +52,4 @@ chmod +x /etc/cron.daily/shortlist-backup
 SITE=$(sed -n 's/^APP_URL=//p' .env)
 echo "ShortlistPro is online: $SITE"
 code=$(sed -n 's/^INVITE_CODE=//p' .env)
-if [ -n "$code" ]; then echo "Private link for creating accounts: $SITE/#invite=$code"; else echo "Anyone can create an account."; fi
+if [ -n "$code" ]; then echo "Owner link (keep it private, and invite others from Settings): $SITE/#invite=$code"; else echo "Anyone can create an account."; fi

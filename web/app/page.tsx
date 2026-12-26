@@ -168,6 +168,7 @@ function App() {
     [dark, theme] = useState(false),
     [mini, collapse] = useState(false),
     [join, setJoin] = useState<boolean | null>(null),
+    [invite, setInvite] = useState(""),
     [ai, answer] = useState(""),
     [q, search] = useState(""),
     [stage, filter] = useState(""),
@@ -1184,6 +1185,52 @@ function App() {
                     Connect Google sign-in
                   </GoogleButton>
                 ))}
+              {session.admin && (
+                <>
+                  <h2>Invite people</h2>
+                  <p>
+                    Make a private link for each person. It lets one person in
+                    and stops working after 7 days. Only you can see this.
+                  </p>
+                  {invite && (
+                    <label>
+                      Send this link to one person
+                      <input
+                        readOnly
+                        value={invite}
+                        onFocus={(e) => e.target.select()}
+                      />
+                    </label>
+                  )}
+                  <B
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        const { code } = await api("invites", "POST");
+                        const url = location.origin + "/#invite=" + code;
+                        setInvite(url);
+                        // The browser may refuse; the link is also shown.
+                        await navigator.clipboard.writeText(url).catch(() => {});
+                      }, "Private link ready")
+                    }
+                  >
+                    {invite ? "Create another link" : "Create invite link"}
+                  </B>
+                  <B
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!confirm("Cancel every link that has not been used?"))
+                        return;
+                      setInvite("");
+                      change("invites", "DELETE", undefined, "Links cancelled");
+                    }}
+                  >
+                    Cancel unused links
+                  </B>
+                </>
+              )}
               <h2>Integrations</h2>
               <h3>Gmail and Calendar</h3>
               <p>

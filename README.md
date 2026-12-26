@@ -82,7 +82,7 @@ The defaults work for local use. To change them, copy `.env.example` to `.env` a
 | --- | --- | --- |
 | `APP_URL` | `http://localhost:3000` | Exact address used in the browser |
 | `DB_PASSWORD` | `localdev` | Database password. Set it before the first start; use a URL-safe value |
-| `INVITE_CODE` | empty | When set, new accounts must enter this code once before they can use the app. `<APP_URL>/#invite=<code>` fills it in for them |
+| `INVITE_CODE` | empty | When set, new accounts must enter this code once before they can use the app. `<APP_URL>/#invite=<code>` fills it in for them. The first person to enter it becomes the owner and can create one-person invite links in **Settings** |
 | `MAX_ACCOUNTS`, `USER_STORAGE_MB` | empty (no limit) | Limits for a public server. The AWS setup uses 100 accounts and 25 MB each |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | Enables Google sign-in, Gmail and Calendar |
 | `SITE_OPERATOR`, `SITE_CONTACT` | empty | Your name and contact email, shown on the privacy and terms pages |
@@ -204,7 +204,7 @@ Before you run it:
 ./aws/deploy.sh
 ```
 
-The online workspace starts empty; nothing from your local workspace is uploaded. When it finishes, the script prints a private invite link for creating accounts. Share it only with people you want on your server.
+The online workspace starts empty; nothing from your local workspace is uploaded. When it finishes, the script prints a private invite link for creating accounts. Open it first yourself: the first person to use it becomes the owner. Then invite others from **Settings**, where each link works for one person and expires after 7 days.
 
 To let anyone sign up, empty `INVITE_CODE` in `/opt/shortlist/.env` and run `sudo docker compose up -d --wait` in that folder. Keep `MAX_ACCOUNTS` and `USER_STORAGE_MB` set, so visitors can't fill the server.
 

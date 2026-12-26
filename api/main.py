@@ -52,7 +52,7 @@ secret = keyfile.read_bytes()
 vault = Fernet(secret)
 origin = env("APP_URL", "http://localhost:3000")
 online = origin.startswith("https:")
-TRIES, WINDOW = 5, 900
+TRIES, WINDOW, WEEK = 5, 900, 7 * 86400
 TERMS = "2026-12-25"  # Date of the current terms and privacy policy.
 failures: dict[str, list[float]] = {}
 app = FastAPI(
@@ -207,6 +207,7 @@ def session(s: Session = DB):
         ),
         upgrade=bool(s.get(Record, "owner")),
         locked=bool(a and waiting(a)),
+        admin=bool(env("INVITE_CODE") and me.get("admin")),
         google=bool(user and s.get(Record, "google-" + user)),
         configured=bool(env("GOOGLE_CLIENT_ID") and env("GOOGLE_CLIENT_SECRET")),
         ai=bool(env("OPENAI_API_KEY")),
@@ -300,13 +301,52 @@ def use_invite(body: Invite, r: Request, s: Session = DB):
     a = login_of(s, s.info["user"])
     if waiting(a):
         who = visitor(r, "invite ")
-        if not secrets.compare_digest(
-            body.code.strip().encode(), env("INVITE_CODE").encode()
-        ):
-            failed(who, "That invite code is not right", 403)
-        a.data = {**a.data, "approved": True}
+        code = body.code.strip()
+        data = {**a.data, "approved": True}
+        if secrets.compare_digest(code.encode(), env("INVITE_CODE").encode()):
+            # The first person with the server's own code runs this website.
+            logins = s.scalars(sa.select(Record).where(Record.kind == "login"))
+            data["admin"] = not any(x.data.get("admin") for x in logins)
+        else:
+            # Deleting the link as it is used means it can only work once.
+            used = s.execute(
+                sa.delete(Record).where(
+                    Record.id == invite_id(code), Record.updated > time.time() - WEEK
+                )
+            )
+            if not used.rowcount:
+                failed(who, "That invite is not right, or was already used", 403)
+        a.data = data
         s.commit()
     return True
+
+
+def invite_id(code):
+    return "invite-" + hashlib.sha256(code.encode()).hexdigest()
+
+
+def admin(s):
+    a = login_of(s, s.info["user"])
+    check(a.data.get("admin"), "Only the owner of this website can do that", 403)
+
+
+@app.post("/api/invites")
+def new_invite(s: Session = DB):
+    """Make a private invite that lets one person in, within a week."""
+    admin(s)
+    check(len(records(s, "invite")) < 50, "Cancel your unused links first")
+    code = secrets.token_urlsafe(18)
+    s.add(Record(id=invite_id(code), kind="invite", data={}))
+    s.commit()
+    return {"code": code}
+
+
+@app.delete("/api/invites")
+def cancel_invites(s: Session = DB):
+    admin(s)
+    for a in records(s, "invite"):
+        s.delete(a)
+    s.commit()
 
 
 @app.post("/api/register")
@@ -350,6 +390,7 @@ def login(body: Login, r: Request, out: Response, s: Session = DB):
                 "email": body.email,
                 "agreed": TERMS,
                 "approved": True,
+                "admin": True,
             },
         )
     login_cookie(out, a)
@@ -1026,12 +1067,17 @@ def dismiss(id: str, s: Session = DB):
 
 
 def forget_waiting(s):
-    """Remove accounts that have not entered an invite code after a week."""
+    """Remove week-old invites, and accounts that never entered one."""
     old = sa.select(Record).where(
-        Record.kind == "login", Record.updated < time.time() - 7 * 86400
+        Record.kind == "login", Record.updated < time.time() - WEEK
     )
     users = [a.owner for a in s.scalars(old) if waiting(a)]
     s.execute(sa.delete(Record).where(Record.owner.in_(users)))
+    s.execute(
+        sa.delete(Record).where(
+            Record.kind == "invite", Record.updated < time.time() - WEEK
+        )
+    )
     s.commit()
 
 

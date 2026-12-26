@@ -203,6 +203,34 @@ def test_invite_codes_cannot_be_guessed(client, monkeypatch):
         assert r.status_code == 429 and me(c)["locked"]
 
 
+def test_owner_makes_one_person_invites(client, monkeypatch):
+    monkeypatch.setenv("INVITE_CODE", "server-code")
+
+    def enter(c, code):
+        return c.post("/api/invite", json={"code": code}).status_code
+
+    with visit() as owner, visit() as a, visit() as b:
+        for i, c in enumerate((owner, a, b)):
+            join(c, f"p{i}@example.com")
+        assert owner.post("/api/invites").status_code == 403
+        assert enter(owner, "server-code") == 200 and me(owner)["admin"]
+        code = owner.post("/api/invites").json()["code"]
+        assert enter(a, code) == 200 and not me(a)["admin"]
+        assert a.post("/api/invites").status_code == 403
+        assert a.delete("/api/invites").status_code == 403
+        assert enter(b, code) == 403  # Already used.
+        cancelled = owner.post("/api/invites").json()["code"]
+        assert owner.delete("/api/invites").is_success
+        assert enter(b, cancelled) == 403
+        late = owner.post("/api/invites").json()["code"]
+        with main.Session(main.engine) as s:
+            old = main.sa.update(main.Record).where(main.Record.kind == "invite")
+            s.execute(old.values(updated=1))
+            s.commit()
+        assert enter(b, late) == 403 and me(b)["locked"]
+        assert enter(b, "server-code") == 200 and not me(b)["admin"]
+
+
 def test_accounts_without_an_invite_expire(client, monkeypatch):
     monkeypatch.setenv("INVITE_CODE", "private-code")
     with visit() as c:
