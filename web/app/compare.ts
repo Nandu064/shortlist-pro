@@ -58,6 +58,10 @@ export function yearly(written: string): Pay | null {
   return { low: low * times, high: high * times, hourly: times === 2080 };
 }
 // A bonus or stock for one year: "$5,000", "10%" of the pay, or "$40,000 over 4 years".
+// Every other word in it must be one of these, so an unusual sentence is never guessed.
+const plain = new Set(
+  "a an the of in is as and with for over across per each every year month quarter annual annually yearly monthly quarterly paid payable out bonus bonuses target performance cash sign signing on joining retention relocation guaranteed one time total worth value about around approx base salary pay my stock stocks rsu rsus equity grant grants award shares options vest vests vested vesting cliff usd".split(" "),
+);
 export function extra(written: string, pay: number): number | null {
   const words = ["one", "two", "three", "four", "five", "six"];
   const text = written
@@ -81,6 +85,8 @@ export function extra(written: string, pay: number): number | null {
         ? 12
         : 1;
   if (often > 1 && text.search(payout) >= 0) return null;
+  const rest = text.replace(/\d[\d,.]*(?: ?k\b|[ -]?(?:years?|yrs?)\b)?/gi, " ").toLowerCase();
+  if ((rest.match(/[a-z]+/g) || []).some((w) => !plain.has(w))) return null;
   const part = text.match(/(\d+(?:\.\d+)?)(?: ?(?:-|–|to) ?(\d+(?:\.\d+)?))? ?%/);
   // "10% up to $5,000" needs a person to read it.
   if (part)
@@ -103,7 +109,7 @@ export function extra(written: string, pay: number): number | null {
     /\d[ -]?(?:days?|weeks?|quarters?)\b/i.test(text) ||
     // "$10,000 a year for 4 years" or "after 2 years" is not a total to divide.
     (years > 1 &&
-      (often > 1 || /\b(?:per|a|each|every) year\b|\b(?:after|within)\b/i.test(text))) ||
+      (often > 1 || /\b(?:per|a|each|every) year\b|\bannual|\byearly\b/i.test(text))) ||
     (!over && new Set(count).size > 1) ||
     // Vesting over an unknown time says nothing about one year.
     (/\bvest/i.test(text) && !count.length) ||
