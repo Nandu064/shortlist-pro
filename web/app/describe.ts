@@ -25,7 +25,7 @@ const range = new RegExp(
 );
 const wage = /\b(?:salary|pay|pays|compensation|wages?|rate|range|base|earn)\b/i;
 const extra =
-  /\b(?:bonus(?:es)?|stipend|relocation|equity|stock|reimburse\w*|budget|revenue|funding|raised|sales|award|allowance)\b/i;
+  /\b(?:bonus(?:es)?|stipend|relocation|equity|stock|reimburse\w*|budget|revenue|funding|raised|sales|award|allowance|insurance|benefits?|tuition|401k?)\b/i;
 const clause = /[.;:!?\n]\s|\n|,\s|\s(?:and|but|plus|however|though|although)\s/i;
 // The first amount that is stated as pay, not as a bonus or something else.
 function pay(pasted: string) {
@@ -37,7 +37,8 @@ function pay(pasted: string) {
     const at = m.index,
       before = text.slice(Math.max(0, at - 80), at),
       after = text.slice(at + m[0].length, at + m[0].length + 60).split(clause)[0],
-      lead = before.split(clause).pop() || "";
+      // A colon stays, so "Insurance: $500 per month" is not pay.
+      lead = before.split(/[.;!?]\s|\n|,\s|\s(?:and|but|plus|however|though|although)\s/i).pop() || "";
     // Half of a range is worse than none.
     if (/\$ ?\d[\d,.]*[kK]?\s*(?:[-–—]|to)\s*$/.test(before)) continue;
     if (extra.test(lead) || extra.test(after)) continue;
@@ -92,13 +93,14 @@ export function describe(text: string): Hints {
   const add = (k: Key, v: string) => {
     if (!found[k] && v && v.length <= 100) found[k] = v;
   };
-  add("salary", pay(text.slice(0, 20000)));
   for (const line of lines)
     for (const [k, pattern] of named) {
       const value = line.match(pattern)?.[1] || "";
       // The rest of this value is on the next line.
       if (!/(?:[-–—]|\bto)$/.test(value)) add(k, value);
     }
+  // A labeled salary comes first.
+  add("salary", pay(text.slice(0, 20000)));
   // The top of a posting often reads "Role at Company" or "Company · Place".
   const top = lines.slice(0, 6);
   for (const line of top) {
