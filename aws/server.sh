@@ -27,6 +27,8 @@ APP_URL=https://$HOST
 SITE_HOST=$HOST
 DB_PASSWORD=$(openssl rand -hex 24)
 INVITE_CODE=$(openssl rand -hex 24)
+MAX_ACCOUNTS=100
+USER_STORAGE_MB=25
 COMPOSE_FILE=compose.yaml:compose.aws.yaml
 ENV
   )
@@ -34,6 +36,7 @@ fi
 sed -i "s/^SETUP_CODE=/INVITE_CODE=/" .env
 
 docker compose up -d --build --wait > /var/log/shortlist-install.log 2>&1 || { tail -40 /var/log/shortlist-install.log; exit 1; }
+docker compose restart caddy >/dev/null 2>&1  # Reads the new Caddyfile.
 docker image prune -f >/dev/null
 
 cat > /etc/cron.daily/shortlist-backup <<CRON
@@ -48,4 +51,5 @@ chmod +x /etc/cron.daily/shortlist-backup
 /etc/cron.daily/shortlist-backup
 SITE=$(sed -n 's/^APP_URL=//p' .env)
 echo "ShortlistPro is online: $SITE"
-echo "Private link for creating accounts: $SITE/#invite=$(sed -n 's/^INVITE_CODE=//p' .env)"
+code=$(sed -n 's/^INVITE_CODE=//p' .env)
+if [ -n "$code" ]; then echo "Private link for creating accounts: $SITE/#invite=$code"; else echo "Anyone can create an account."; fi

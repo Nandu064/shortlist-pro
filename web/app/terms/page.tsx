@@ -25,6 +25,7 @@ export default function Terms() {
         <li>You must be at least 16 and give accurate account details.</li>
         <li>Keep your password and any invite link private. You are responsible for what happens in your account.</li>
         <li>Tell us quickly if you think someone else has used it.</li>
+        <li>Each account has limited storage, and we may limit or pause new accounts.</li>
         <li>There is currently no password reset, so store your password safely.</li>
       </ul>
 

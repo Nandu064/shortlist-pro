@@ -172,11 +172,48 @@ def test_password_guesses_are_limited(client):
     assert guess("test-pass-123") == 200
 
 
-def test_registering_can_need_an_invite(client, monkeypatch):
+def test_new_accounts_can_need_an_invite(client, monkeypatch):
+    assert not me(client)["locked"]
     monkeypatch.setenv("INVITE_CODE", "private-code")
-    for code in ("", "wrong", "é"):
-        assert join(client, "b@example.com", code=code).status_code == 403
-    assert join(client, "b@example.com", code="private-code").is_success
+    assert not me(client)["locked"]  # Existing accounts are not locked out.
+    with visit() as c:
+        assert join(c, "b@example.com").is_success and me(c)["locked"]
+        files = {"file": ("cv.txt", b"text")}
+        assert c.get("/api/data").status_code == 403
+        assert c.post("/api/jobs", json={"company": "A"}).status_code == 403
+        assert c.post("/api/resumes", files=files).status_code == 403
+        assert c.get("/api/google/link").status_code == 403
+        for code in ("", "wrong", "\u00e9"):
+            assert c.post("/api/invite", json={"code": code}).status_code == 403
+        r = c.post("/api/invite", json={"code": " private-code "})
+        assert r.is_success and not me(c)["locked"] and jobs(c) == []
+        c.post("/api/logout")
+        body = {"email": "b@example.com", "password": "test-pass-123"}
+        assert c.post("/api/login", json=body).is_success and not me(c)["locked"]
+        assert c.post("/api/jobs", json={"company": "A"}).is_success
+
+
+def test_invite_codes_cannot_be_guessed(client, monkeypatch):
+    monkeypatch.setenv("INVITE_CODE", "private-code")
+    with visit() as c:
+        join(c, "b@example.com")
+        for _ in range(5):
+            assert c.post("/api/invite", json={"code": "x"}).status_code == 403
+        r = c.post("/api/invite", json={"code": "private-code"})
+        assert r.status_code == 429 and me(c)["locked"]
+
+
+def test_accounts_without_an_invite_expire(client, monkeypatch):
+    monkeypatch.setenv("INVITE_CODE", "private-code")
+    with visit() as c:
+        join(c, "b@example.com")
+        with main.Session(main.engine) as s:
+            main.forget_waiting(s)
+            assert me(c)["active"]
+            s.execute(main.sa.update(main.Record).values(updated=1))
+            s.commit()
+            main.forget_waiting(s)
+        assert not me(c)["active"] and me(client)["active"]
 
 
 def test_one_account_per_email(client):
@@ -308,13 +345,13 @@ def google(monkeypatch):
             200, json={"access_token": "a", "refresh_token": "refresh"}
         )
 
-    def sign_in(c, sub, email, mode="login", verified=True, query="", **changes):
+    def sign_in(c, sub, email, mode="login", verified=True, **changes):
         user = {"sub": sub, "email": email, "email_verified": verified, "name": "Gia"}
         monkeypatch.setattr(main.httpx, "post", post)
         monkeypatch.setattr(
             main.httpx, "get", lambda *a, **k: main.httpx.Response(200, json=user)
         )
-        r = c.get("/api/google/" + mode + query, follow_redirects=False)
+        r = c.get("/api/google/" + mode, follow_redirects=False)
         sent = dict(main.urllib.parse.parse_qsl(r.headers["location"].split("?")[1]))
         params = {"state": sent["state"], "code": "x", **changes}
         r = c.get("/api/google/callback", params=params, follow_redirects=False)
@@ -364,14 +401,12 @@ def test_google_refusals(client, google, monkeypatch):
         assert google(c, "g1", "g@example.com", verified=False)[0] == "failed"
         assert google(c, "g1", "g@example.com", state="forged")[0] == "expired"
         assert google(c, "g1", "g@example.com", code="")[0] == "cancelled"
-        monkeypatch.setenv("INVITE_CODE", "private-code")
-        assert google(c, "g1", "g@example.com")[0] == "invite"
-        assert google(c, "g1", "g@example.com", query="?invite=no")[0] == "invite"
         assert not me(c)["active"]
-        query = "?invite=private-code"
-        assert google(c, "g1", "g@example.com", query=query)[0] == "ok"
+        monkeypatch.setenv("INVITE_CODE", "private-code")
+        assert google(c, "g1", "g@example.com")[0] == "ok" and me(c)["locked"]
+        assert c.post("/api/invite", json={"code": "private-code"}).is_success
     with visit() as c:
-        assert google(c, "g1", "g@example.com")[0] == "ok"
+        assert google(c, "g1", "g@example.com")[0] == "ok" and not me(c)["locked"]
 
 
 def test_gmail_is_a_separate_connection(client, google):
@@ -417,6 +452,53 @@ def test_deleting_an_account_removes_everything(client, google):
             owners = set(s.scalars(main.sa.select(main.Record.owner)))
         assert len(owners) == 1
         assert join(client, "me@example.com").is_success and jobs(client) == []
+
+
+def test_storage_limit(client, monkeypatch):
+    monkeypatch.setenv("USER_STORAGE_MB", "1")
+
+    def send(size):
+        files = {"file": ("cv.txt", b"a" * size)}
+        return client.post("/api/resumes", files=files)
+
+    first = send(700_000)
+    assert first.is_success
+    full = send(700_000)
+    assert full.status_code == 413 and "1 MB" in full.json()["detail"]
+    job = {"company": "Big", "notes": "n" * 5000}
+    assert client.post("/api/jobs", json=job).is_success
+    with visit() as other:
+        assert join(other, "other@example.com").is_success
+        r = other.post("/api/resumes", files={"file": ("cv.txt", b"a" * 700_000)})
+        assert r.is_success
+    # Someone over the limit can still delete to make room.
+    assert client.delete("/api/resumes/" + first.json()["id"]).is_success
+    assert send(700_000).is_success
+
+
+def test_new_account_limits(client, google, monkeypatch):
+    with visit() as c:
+        for i in range(4):  # The client fixture already made one.
+            assert join(c, f"p{i}@example.com").is_success
+        assert join(c, "p9@example.com").status_code == 429
+        assert google(c, "g9", "g9@example.com")[0] == "busy"
+        main.failures.clear()
+        monkeypatch.setenv("MAX_ACCOUNTS", "5")
+        assert join(c, "p9@example.com").status_code == 403
+        assert google(c, "g9", "g9@example.com")[0] == "closed"
+        monkeypatch.setenv("MAX_ACCOUNTS", "6")
+        assert google(c, "g9", "g9@example.com")[0] == "ok"
+        main.failures.clear()
+        assert google(c, "g9", "g9@example.com")[0] == "ok"
+
+
+def test_unpacking_bombs_are_refused(client):
+    b = main.io.BytesIO()
+    with main.zipfile.ZipFile(b, "w", main.zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/document.xml", b" " * 60_000_000)
+    assert len(b.getvalue()) < 100_000
+    r = client.post("/api/resumes", files={"file": ("cv.docx", b.getvalue())})
+    assert r.status_code == 400
 
 
 def test_docs_are_private_online(client, monkeypatch):

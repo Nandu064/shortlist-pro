@@ -4,7 +4,9 @@ x-restart: &restart
 services:
   db: *restart
   redis: *restart
-  api: *restart
+  api:
+    <<: *restart
+    mem_limit: 700m
   worker: *restart
   web: *restart
   caddy:

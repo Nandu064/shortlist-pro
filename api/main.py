@@ -1,4 +1,4 @@
-import os, io, time, hashlib, secrets, base64, re, urllib.parse
+import os, io, time, hashlib, secrets, base64, json, re, urllib.parse, zipfile
 from pathlib import Path
 from uuid import uuid4
 from datetime import date, datetime
@@ -79,6 +79,30 @@ def keep_private(s, *_):
     for a in [*s.new, *s.dirty, *s.deleted]:
         if not user or a.owner != user:
             raise RuntimeError("Record belongs to another account")
+    limit = int(env("USER_STORAGE_MB") or 0)
+    grown = sum(growth(a) for a in [*s.new, *s.dirty] if a.kind not in ("login", "google"))
+    if limit and grown > 0:
+        size = sa.func.length
+        used = s.connection().scalar(
+            sa.select(
+                sa.func.sum(
+                    sa.func.coalesce(size(Record.blob), 0)
+                    + size(sa.cast(Record.data, sa.Text))
+                )
+            ).where(Record.owner == user)
+        )
+        check(
+            (used or 0) + grown <= limit * 1_000_000,
+            f"You have used your {limit} MB of storage. Delete a resume to make room.",
+            413,
+        )
+
+
+def growth(a):
+    """Bytes this change adds. Negative when it makes a record smaller."""
+    old = sa.inspect(a).attrs.data.history.deleted
+    size = len(json.dumps(a.data)) - (len(json.dumps(old[0])) if old else 0)
+    return size + (len(a.blob or b"") if a in sa.orm.object_session(a).new else 0)
 
 
 DB = Depends(db)
@@ -109,15 +133,22 @@ def signed(r):
     try:
         t = jwt.decode(r.cookies.get("session", ""), secret, algorithms=["HS256"])
     except jwt.InvalidTokenError:
-        return None
+        return None, False
     with Session(engine) as s:
         a = login_of(s, t["sub"])
-        return a.owner if a and t.get("key") == session_key(a) else None
+        if not a or t.get("key") != session_key(a):
+            return None, False
+        return a.owner, waiting(a)
+
+
+def waiting(a):
+    """True for a new account that still has to enter the invite code."""
+    return bool(env("INVITE_CODE")) and not a.data.get("approved")
 
 
 @app.middleware("http")
 async def guard(r: Request, call_next):
-    r.state.user = signed(r)
+    r.state.user, locked = signed(r)
     if r.method not in ("GET", "HEAD") and (
         r.headers.get("origin", origin) != origin or r.headers.get("x-shortlist") != "1"
     ):
@@ -133,6 +164,9 @@ async def guard(r: Request, call_next):
         public |= {"/api/docs", "/api/openapi.json"}
     if r.url.path not in public and not r.state.user:
         return JSONResponse({"detail": "Sign in again"}, 401)
+    open_to_new = public | {"/api/invite", "/api/logout", "/api/account/delete"}
+    if locked and r.url.path not in open_to_new:
+        return JSONResponse({"detail": "Enter your invite code first"}, 403)
     out = await call_next(r)
     out.headers["Cache-Control"] = "no-store"
     return out
@@ -160,7 +194,8 @@ def login_cookie(out, a):
 @app.get("/api/session")
 def session(s: Session = DB):
     user = s.info["user"]
-    me = login_of(s, user).data if user else {}
+    a = login_of(s, user) if user else None
+    me = a.data if a else {}
     return dict(
         active=bool(user),
         name=me.get("name", ""),
@@ -171,7 +206,7 @@ def session(s: Session = DB):
             s.scalar(sa.select(Record.id).where(Record.kind == "login").limit(1))
         ),
         upgrade=bool(s.get(Record, "owner")),
-        invite=bool(env("INVITE_CODE")),
+        locked=bool(a and waiting(a)),
         google=bool(user and s.get(Record, "google-" + user)),
         configured=bool(env("GOOGLE_CLIENT_ID") and env("GOOGLE_CLIENT_SECRET")),
         ai=bool(env("OPENAI_API_KEY")),
@@ -198,7 +233,6 @@ class Login(BaseModel):
 
 class Register(Login):
     name: Name
-    code: str = ""
 
 
 class Profile(BaseModel):
@@ -220,9 +254,9 @@ def matches(a, password):
     return bool(known) and secrets.compare_digest(known, digest)
 
 
-def visitor(r):
+def visitor(r, action=""):
     # Online, Caddy sets X-Real-IP itself, so a visitor cannot fake it.
-    who, now = r.headers.get("x-real-ip", "local"), time.time()
+    who, now = action + r.headers.get("x-real-ip", "local"), time.time()
     for k in [k for k, v in failures.items() if v[-1] < now - WINDOW]:
         del failures[k]
     recent = [t for t in failures.get(who, []) if t > now - WINDOW]
@@ -233,6 +267,17 @@ def visitor(r):
 def failed(who, msg, code):
     failures.setdefault(who, []).append(time.time())
     raise HTTPException(code, msg)
+
+
+def welcome(r, s):
+    """Limit new accounts, so one visitor cannot fill the server."""
+    who = visitor(r, "join ")
+    limit = int(env("MAX_ACCOUNTS") or 0)
+    count = s.scalar(
+        sa.select(sa.func.count()).select_from(Record).where(Record.kind == "login")
+    )
+    check(not limit or count < limit, "New accounts are closed for now", 403)
+    failures.setdefault(who, []).append(time.time())
 
 
 def save_login(s, user, data):
@@ -246,16 +291,27 @@ def save_login(s, user, data):
     return a
 
 
-def invited(code):
-    invite = env("INVITE_CODE", "")
-    return not invite or secrets.compare_digest(code.encode(), invite.encode())
+class Invite(BaseModel):
+    code: str = Field(max_length=200)
+
+
+@app.post("/api/invite")
+def use_invite(body: Invite, r: Request, s: Session = DB):
+    a = login_of(s, s.info["user"])
+    if waiting(a):
+        who = visitor(r, "invite ")
+        if not secrets.compare_digest(
+            body.code.strip().encode(), env("INVITE_CODE").encode()
+        ):
+            failed(who, "That invite code is not right", 403)
+        a.data = {**a.data, "approved": True}
+        s.commit()
+    return True
 
 
 @app.post("/api/register")
 def register(body: Register, r: Request, out: Response, s: Session = DB):
-    who = visitor(r)
-    if not invited(body.code):
-        failed(who, "Check your invite code", 403)
+    welcome(r, s)
     salt = secrets.token_hex(16)
     a = save_login(
         s,
@@ -266,6 +322,7 @@ def register(body: Register, r: Request, out: Response, s: Session = DB):
             salt=salt,
             digest=hashed(body.password, salt),
             agreed=TERMS,
+            approved=not env("INVITE_CODE"),
         ),
     )
     login_cookie(out, a)
@@ -287,7 +344,13 @@ def login(body: Login, r: Request, out: Response, s: Session = DB):
         a = save_login(
             s,
             "owner",
-            {**old.data, "name": "", "email": body.email, "agreed": TERMS},
+            {
+                **old.data,
+                "name": "",
+                "email": body.email,
+                "agreed": TERMS,
+                "approved": True,
+            },
         )
     login_cookie(out, a)
     return True
@@ -581,10 +644,12 @@ def upload(file: UploadFile, s: Session = DB):
     check(ext in (".pdf", ".docx", ".txt"), "Choose PDF, DOCX or TXT")
     try:
         if ext == ".pdf":
-            text = "\n".join(
-                p.extract_text() or "" for p in PdfReader(io.BytesIO(b)).pages
-            )
+            pages = PdfReader(io.BytesIO(b)).pages
+            text = "\n".join(p.extract_text() or "" for p in pages[:20])
         elif ext == ".docx":
+            # A small file can unpack into a huge one and exhaust the server.
+            with zipfile.ZipFile(io.BytesIO(b)) as z:
+                check(sum(f.file_size for f in z.infolist()) <= 50_000_000, "Too large")
             text = "\n".join(p.text for p in Document(io.BytesIO(b)).paragraphs)
         else:
             text = b.decode()
@@ -684,7 +749,7 @@ client = lambda: dict(
 callback = origin + "/api/google/callback"
 
 
-def oauth_start(mode, user=None, invite=""):
+def oauth_start(mode, user=None):
     check(all(client().values()), "Configure Google credentials first")
     state = secrets.token_urlsafe(32)
     scopes = "openid email profile" + (
@@ -711,7 +776,6 @@ def oauth_start(mode, user=None, invite=""):
                 state=state,
                 mode=mode,
                 user=user,
-                invite=invite,
                 exp=int(time.time()) + 600,
             ),
             secret,
@@ -735,8 +799,8 @@ def connect(r: Request):
 
 
 @app.get("/api/google/login")
-def google_login(invite: str = ""):
-    return oauth_start("login", invite=invite[:200])
+def google_login():
+    return oauth_start("login")
 
 
 def token(**data):
@@ -772,7 +836,10 @@ def google_account(r, s, info, u, t):
         email = u["email"].strip().lower()
         # Our own emails are not verified, so never join accounts by email alone.
         need(not s.get(Record, login_id(email)), "exists")
-        need(invited(info["invite"]), "invite")
+        try:
+            welcome(r, s)
+        except HTTPException as e:
+            raise Problem("busy" if e.status_code == 429 else "closed")
         name = (u.get("name") or "").strip()[:80] or email.split("@")[0][:80]
         data = dict(
             name=name,
@@ -780,6 +847,7 @@ def google_account(r, s, info, u, t):
             salt=secrets.token_hex(16),
             google=u["sub"],
             agreed=TERMS,
+            approved=not env("INVITE_CODE"),
         )
         return save_login(s, str(uuid4()), data)
     user = r.state.user
@@ -957,8 +1025,20 @@ def dismiss(id: str, s: Session = DB):
     s.commit()
 
 
+def forget_waiting(s):
+    """Remove accounts that have not entered an invite code after a week."""
+    old = sa.select(Record).where(
+        Record.kind == "login", Record.updated < time.time() - 7 * 86400
+    )
+    users = [a.owner for a in s.scalars(old) if waiting(a)]
+    s.execute(sa.delete(Record).where(Record.owner.in_(users)))
+    s.commit()
+
+
 @worker.task
 def poll():
+    with Session(engine) as s:
+        forget_waiting(s)
     with Session(engine) as s:
         users = s.scalars(sa.select(Record.owner).where(Record.kind == "google")).all()
     for user in users:

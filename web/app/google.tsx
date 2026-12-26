@@ -15,8 +15,9 @@ export function GoogleButton({ href, children }: { href: string; children: strin
 export const problems: Record<string, string> = {
   exists:
     "You already have an account with this email. Sign in with your password, then connect Google in Settings.",
-  invite: "Creating an account here needs an invite. Open your invite link and try again.",
   taken: "That Google account is already connected to another account here.",
+  busy: "Too many new accounts from your connection. Try again in 15 minutes.",
+  closed: "New accounts are closed for now.",
   expired: "That took too long. Please try again.",
   cancelled: "Google sign-in was cancelled.",
   failed: "Google sign-in didn't work. Please try again.",

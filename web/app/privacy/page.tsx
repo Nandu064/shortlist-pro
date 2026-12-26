@@ -37,7 +37,7 @@ export default function Privacy() {
       </ul>
       <h3>Information collected automatically</h3>
       <ul>
-        <li>Your IP address is used briefly in memory to block repeated failed sign-ins. The server may also keep short technical logs to fix problems and prevent abuse.</li>
+        <li>Your IP address is used briefly in memory to limit repeated sign-ins and sign-ups. The server may also keep short technical logs to fix problems and prevent abuse.</li>
       </ul>
 
       <h2>2. How we use it</h2>
@@ -93,6 +93,7 @@ export default function Privacy() {
       <h2>6. How long we keep it</h2>
       <ul>
         <li>We keep your information while you have an account.</li>
+        <li>If this website asks for an invite code and you don&apos;t enter one, your new account is deleted after about 7 days.</li>
         <li>When you delete a job, resume or account, it is removed from the live database right away.</li>
         <li>Copies may remain in backups for a limited time. On our standard hosted setup, daily backups are deleted after about 14 days.</li>
         <li>If this website closes, we will try to give you notice so you can export your data first.</li>

@@ -179,15 +179,23 @@ function App() {
   const result = useQuery<Data>({
     queryKey: ["data"],
     queryFn: () => api("data"),
-    enabled: !!session?.active,
+    enabled: !!session?.active && !session.locked,
     refetchInterval: 60000,
   });
   useEffect(() => {
     theme(localStorage.theme === "dark");
+    // An invite link looks like /#invite=code. Remember it until it is needed.
+    const code = new URLSearchParams(location.hash.slice(1)).get("invite");
+    if (code) {
+      sessionStorage.invite = code;
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    // Opening the link in a tab that already shows the site only changes the hash.
+    window.onhashchange = () => location.reload();
     const problem = new URLSearchParams(location.search).get("problem");
     if (problem) {
       say(problems[problem] || problems.failed);
-      history.replaceState(null, "", location.pathname + location.hash);
+      history.replaceState(null, "", location.pathname);
     }
   }, []);
   useEffect(() => {
@@ -242,14 +250,12 @@ function App() {
         <B onClick={() => location.reload()}>Reload</B>
       </center>
     );
-  if (!session || (session.active && !result.data))
+  if (!session || (session.active && !session.locked && !result.data))
     return <center className="mt-24">Opening Shortlist…</center>;
   if (!session.active) {
-    // An invite link looks like /#invite=code and opens the register form.
-    const invite =
-      new URLSearchParams(location.hash.slice(1)).get("invite") || "";
     const joining =
-      !session.upgrade && (join ?? (!session.registered || !!invite));
+      !session.upgrade &&
+      (join ?? (!session.registered || !!sessionStorage.invite));
     return (
       <div className="login">
         <form
@@ -260,7 +266,6 @@ function App() {
             const form = Object.fromEntries(new FormData(e.currentTarget));
             run(async () => {
               await api(joining ? "register" : "login", "POST", form);
-              history.replaceState(null, "", location.pathname);
               qc.removeQueries({ queryKey: ["data"] });
             });
           }}
@@ -303,17 +308,6 @@ function App() {
               autoComplete={joining ? "new-password" : "current-password"}
             />
           </label>
-          {joining && session.invite && (
-            <label>
-              Invite code
-              <input
-                name="code"
-                required
-                defaultValue={invite}
-                autoComplete="off"
-              />
-            </label>
-          )}
           <B disabled={busy}>
             {joining ? "Create account" : "Sign in"} <ArrowRight />
           </B>
@@ -332,12 +326,7 @@ function App() {
           {session.configured && !session.upgrade && (
             <>
               <span className="or">or</span>
-              <GoogleButton
-                href={
-                  "/api/google/login?invite=" +
-                  encodeURIComponent(joining ? invite : "")
-                }
-              >
+              <GoogleButton href="/api/google/login">
                 Continue with Google
               </GoogleButton>
             </>
@@ -353,6 +342,63 @@ function App() {
       </div>
     );
   }
+  if (session.locked)
+    return (
+      <div className="login">
+        <form
+          className="panel stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = Object.fromEntries(new FormData(e.currentTarget));
+            run(async () => {
+              await api("invite", "POST", form);
+              sessionStorage.removeItem("invite");
+            }, "Welcome to Shortlist");
+          }}
+        >
+          <strong>
+            <ListChecks /> Shortlist
+          </strong>
+          <h1>One last step</h1>
+          <p>
+            Your account is ready, {session.name || session.email}. Enter your
+            invite code to open your tracker. You only need it once.
+          </p>
+          <label>
+            Invite code
+            <input
+              name="code"
+              required
+              maxLength={200}
+              defaultValue={sessionStorage.invite || ""}
+              autoComplete="off"
+            />
+          </label>
+          <B disabled={busy}>
+            Open my tracker <ArrowRight />
+          </B>
+          <B
+            type="button"
+            variant="ghost"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await api("logout", "POST");
+                qc.clear();
+                location.reload();
+              })
+            }
+          >
+            Sign out
+          </B>
+          <p className="fine">
+            No code? Ask the person who runs this website. Unused accounts are
+            deleted after about 7 days.
+          </p>
+        </form>
+        {notice}
+      </div>
+    );
   const data = result.data!,
     jobs = data.job,
     resumes = data.resume,
