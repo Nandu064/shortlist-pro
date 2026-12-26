@@ -16,12 +16,38 @@ const place = new RegExp(
 );
 const jobTitle =
   /\b(?:engineer|developer|programmer|architect|manager|analyst|designer|scientist|administrator|consultant|specialist|coordinator|director|associate|assistant|technician|accountant|recruiter|nurse|teacher|writer|editor|intern|tester|lead)\b/i;
-const amount = "\\$ ?\\d[\\d,]*(?:\\.\\d+)?[kK]?";
+const amount = "\\$ ?\\d(?:[\\d,]*\\d)?(?:\\.\\d+)?[kK]?";
 const per =
   "(?: ?(?:/|per |an? )(?:hour|hr|year|yr|annum|month|week)\\b| (?:hourly|annually|yearly)\\b)";
 const range = new RegExp(
-  `${amount}(?:${per})? ?(?:-|–|—|to) ?\\$? ?\\d[\\d,]*(?:\\.\\d+)?[kK]?(?:${per})?|${amount}\\+?${per}`,
+  `${amount}(?:${per})? ?(?:-|–|—|to) ?\\$? ?\\d(?:[\\d,]*\\d)?(?:\\.\\d+)?[kK]?(?:${per})?|${amount}\\+?${per}`,
+  "g",
 );
+const wage = /\b(?:salary|pay|pays|compensation|wages?|rate|range|base|earn)\b/i;
+const extra =
+  /\b(?:bonus(?:es)?|stipend|relocation|equity|stock|reimburse\w*|budget|revenue|funding|raised|sales|award|allowance)\b/i;
+const clause = /[.;:!?\n]\s|\n|,\s|\s(?:and|but|plus|however|though|although)\s/i;
+// The first amount that is stated as pay, not as a bonus or something else.
+function pay(text: string) {
+  for (const m of text.matchAll(range)) {
+    const at = m.index,
+      before = text.slice(Math.max(0, at - 80), at),
+      after = text.slice(at + m[0].length, at + m[0].length + 60).split(clause)[0],
+      lead = before.split(clause).pop() || "";
+    if (extra.test(lead) || extra.test(after)) continue;
+    if (new RegExp(per).test(m[0]) || wage.test(before.split(/[.!?\n]\s|\n/).pop() || ""))
+      return m[0].trim();
+  }
+  return "";
+}
+// Each part of a sentence is read alone, so "no relocation, but sponsorship is
+// available" is not mistaken for a refusal. Mixed answers are left out.
+function sponsors(text: string) {
+  const parts = text.split(clause),
+    no = parts.some((x) => noVisa.test(x)),
+    yes = parts.some((x) => !noVisa.test(x) && visa.test(x));
+  return no === yes ? "" : no ? "No sponsorship" : "Sponsorship available";
+}
 const noVisa =
   /\b(?:unable|not able|not eligible|cannot|can't|can not|do not|does not|don't|doesn't|will not|won't|without|no)\b[^.\n]{0,60}\bsponsor|\bsponsorship\b[^.\n]{0,20}\b(?:not|un)\s?(?:be )?(?:available|offered|provided)/i;
 const visa =
@@ -65,8 +91,7 @@ export function describe(text: string): Hints {
     if (about && !/^(?:The|Us|You|Your|This|Our|Role|Job|Position|Company|Team)\b/i.test(about[1]))
       add("company", about[1]);
   }
-  add("salary", text.slice(0, 20000).match(range)?.[0].trim() || "");
-  if (noVisa.test(text)) add("visa", "No sponsorship");
-  else if (visa.test(text)) add("visa", "Sponsorship available");
+  add("salary", pay(text.slice(0, 20000)));
+  add("visa", sponsors(text.slice(0, 20000)));
   return found;
 }
