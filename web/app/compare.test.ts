@@ -25,6 +25,8 @@ it("turns pay into dollars a year", () => {
     ["Monthly salary of $10,000", 120000, 120000],
     ["$60 (hourly)", 124800, 124800],
     ["$60 paid hourly", 124800, 124800],
+    ["From $100k to $150k", 100000, 150000],
+    ["$100k up to $150k", 100000, 150000],
     ["$60/hr, 40 hours a week", 124800, 124800],
     ["$60/hr, paid weekly", 124800, 124800],
     ["$10,000 a month, paid monthly", 120000, 120000],
@@ -39,7 +41,7 @@ it("turns pay into dollars a year", () => {
     expect([text, range(text)]).toEqual([text, [low, high]]);
 });
 it("does not guess pay that is unclear", () => {
-  for (const text of ["", "$55", "Competitive", "€60,000", "12 LPA", "CAD 90,000", "C$90,000", "$4,000 bi-weekly", "$2,000 every two weeks", "$120,000 an hour", "$500 monthly bonus", "$50 an hour for 20 hours a week", "$30/hr part-time", "$.5k a week", "$10,000 paid monthly", "$5,000 paid monthly"])
+  for (const text of ["", "$55", "Competitive", "€60,000", "12 LPA", "CAD 90,000", "C$90,000", "$4,000 bi-weekly", "$2,000 every two weeks", "$120,000 an hour", "$500 monthly bonus", "$50 an hour for 20 hours a week", "$30/hr part-time", "$.5k a week", "Up to $150,000 a year", "From $100k", "$100k+", "$120k OTE", "$10,000 paid monthly", "$5,000 paid monthly"])
     expect([text, yearly(text)]).toEqual([text, null]);
 });
 it("counts bonus and stock for one year", () => {

@@ -28,6 +28,9 @@ const payout =
 // ".5k" is easy to misread.
 const loosePoint = /(?:^|[^\d])\.\d/;
 const partTime = /\bpart[ -]?time\b|(?<![\d.])(?!40\b)\d+(?:\.\d+)?\+?[ -]?(?:hours?|hrs?)\b/i;
+// Only a limit, such as "up to $150k" or "$100k+", is not an amount.
+const limit =
+  /\b(?:up to|upto|max(?:imum)?|min(?:imum)?|under|below|over|above|less than|more than|at least|starting|starts|from|OTE|on[ -]target)\b|\d(?: ?k)?\+(?=\s|$)/i;
 export type Pay = { low: number; high: number; hourly: boolean };
 // Pay as dollars a year for full-time work. Null when the text does not say enough.
 export function yearly(written: string): Pay | null {
@@ -42,6 +45,7 @@ export function yearly(written: string): Pay | null {
   const end = (m: RegExpMatchArray) => m.index! + m[0].length;
   const between = next && text.slice(end(first), next.index);
   const range = next && /^[^\d$,;(]{0,12}?(?:-|–|—|\bto)\s*$/i.test(between);
+  if (!range && limit.test(text)) return null;
   const last = range ? next : first;
   const said =
     // Only the words next to the amount say how often it is paid.
