@@ -79,7 +79,7 @@ The defaults work for local use. To change them, copy `.env.example` to `.env` a
 | --- | --- | --- |
 | `APP_URL` | `http://localhost:3000` | Exact address used in the browser |
 | `DB_PASSWORD` | `localdev` | Database password. Set it before the first start; use a URL-safe value |
-| `ALLOW_SETUP` | `true` | Whether a new workspace password can be created |
+| `SETUP_CODE` | empty | When set, the first password can only be created from `<APP_URL>/#setup=<code>` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | Enables Gmail and Calendar |
 | `OPENAI_API_KEY` | empty | Enables AI drafts |
 | `OPENAI_MODEL` | `gpt-4.1-mini` | Model used for AI drafts |
@@ -192,13 +192,14 @@ GitHub Actions runs all three suites on every push and pull request.
 
 Before you run it:
 
-- Start the app locally and create your password. The script **copies your local workspace, including resumes**, to the server.
 - Install the AWS CLI and sign in with `aws login`.
 - Check the region. The default is `us-east-2`; set `AWS_REGION` to change it.
 
 ```bash
 ./aws/deploy.sh
 ```
+
+The online workspace starts empty; nothing from your local workspace is uploaded. When it finishes, the script prints a private link for creating your password. Keep that link to yourself until you have used it.
 
 The script stops unless the account is on the AWS Free plan. The server still uses up Free plan credits.
 

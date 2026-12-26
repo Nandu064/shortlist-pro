@@ -7,7 +7,7 @@ x-api: &api
     APP_URL: ${APP_URL:-http://localhost:3000}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-    ALLOW_SETUP: ${ALLOW_SETUP:-true}
+    SETUP_CODE: ${SETUP_CODE:-}
     OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
   volumes:

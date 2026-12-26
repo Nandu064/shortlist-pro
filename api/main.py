@@ -137,6 +137,7 @@ def session(r: Request, s: Session = DB):
 class Login(BaseModel):
     password: str = Field(min_length=10, max_length=256)
     setup: bool
+    code: str = ""
 
 
 @app.post("/api/login")
@@ -149,8 +150,8 @@ def login(body: Login, r: Request, out: Response, s: Session = DB):
     check(len(recent) < TRIES, "Too many attempts. Try again in 15 minutes.", 429)
     a = s.get(Record, "owner")
     check(
-        a or env("ALLOW_SETUP", "true") == "true",
-        "This workspace has not been set up yet",
+        a or secrets.compare_digest(body.code.encode(), env("SETUP_CODE", "").encode()),
+        "Open the private setup link to create this workspace",
         403,
     )
     check(bool(a) != body.setup, "Reload to continue", 409)

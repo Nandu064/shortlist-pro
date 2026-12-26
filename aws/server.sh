@@ -5,8 +5,9 @@ BUCKET=$1 HOST=$2
 export DEBIAN_FRONTEND=noninteractive HOME=/root
 
 if ! command -v docker >/dev/null; then
-  apt-get update -q
-  apt-get install -yq docker.io docker-compose-v2 docker-buildx unattended-upgrades
+  # AWS keeps only the start of long output, so keep this quiet.
+  apt-get update -q >/dev/null
+  apt-get install -yq docker.io docker-compose-v2 docker-buildx unattended-upgrades >/dev/null
 fi
 command -v aws >/dev/null || snap install aws-cli --classic
 export PATH=$PATH:/snap/bin
@@ -25,20 +26,11 @@ if [ ! -f .env ]; then
 APP_URL=https://$HOST
 SITE_HOST=$HOST
 DB_PASSWORD=$(openssl rand -hex 24)
-ALLOW_SETUP=false
+SETUP_CODE=$(openssl rand -hex 24)
 COMPOSE_FILE=compose.yaml:compose.aws.yaml
 ENV
   )
 fi
-
-# Load the workspace from the Mac once, before anything is reachable from the internet.
-docker compose up -d --wait db
-query() { docker compose exec -T db psql -U shortlist -d shortlist -v ON_ERROR_STOP=1 "$@"; }
-if [ "$(query -Atc "select to_regclass('records') is null")" = t ]; then
-  aws s3 cp --only-show-errors "s3://$BUCKET/setup/workspace.sql" - | query -q --single-transaction >/dev/null
-  aws s3 rm --only-show-errors "s3://$BUCKET/setup/workspace.sql"
-fi
-[ "$(query -Atc "select count(*) from records where id='owner'")" = 1 ] || { echo "No password set in the workspace; stopping."; exit 1; }
 
 docker compose up -d --build --wait
 docker image prune -f >/dev/null
@@ -53,4 +45,8 @@ docker compose exec -T db pg_dump -U shortlist -d shortlist | gzip > "\$f"
 CRON
 chmod +x /etc/cron.daily/shortlist-backup
 /etc/cron.daily/shortlist-backup
-echo "READY https://$HOST"
+echo "ShortlistPro is online: https://$HOST"
+owner=$(docker compose exec -T db psql -U shortlist -d shortlist -Atc "select count(*) from records where id='owner'")
+if [ "$owner" = 0 ]; then
+  echo "Create your password with this private link: https://$HOST/#setup=$(sed -n 's/^SETUP_CODE=//p' .env)"
+fi

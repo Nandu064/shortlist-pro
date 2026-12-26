@@ -168,13 +168,19 @@ def test_password_guesses_are_limited(client):
     assert guess("test-pass-123") == 200
 
 
-def test_setup_can_be_locked(client, monkeypatch):
-    monkeypatch.setenv("ALLOW_SETUP", "false")
+def test_setup_can_need_a_code(client, monkeypatch):
+    monkeypatch.setenv("SETUP_CODE", "private-code")
     with main.Session(main.engine) as s:
         s.delete(s.get(main.Record, "owner"))
         s.commit()
     body = {"setup": True, "password": "someone-else-1"}
-    assert client.post("/api/login", json=body).status_code == 403
+    for code in ({}, {"code": ""}, {"code": "wrong"}, {"code": "é"}):
+        assert client.post("/api/login", json=body | code).status_code == 403
+    assert not client.get("/api/session").json()["registered"]
+    assert client.post("/api/login", json=body | {"code": "private-code"}).is_success
+    # The code is useless once a password exists.
+    again = client.post("/api/login", json=body | {"code": "private-code"})
+    assert again.status_code == 409
 
 
 def test_docs_are_private_online(client, monkeypatch):

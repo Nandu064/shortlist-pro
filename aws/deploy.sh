@@ -1,5 +1,6 @@
 #!/bin/bash
 # Run on the Mac, after signing in with "aws login". Creates the server, or updates the app on it.
+# Uploads the app only. Jobs, resumes and passwords on this computer are never copied.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Homebrew's AWS tool needs a newer XML library than this macOS version ships with.
@@ -23,11 +24,6 @@ work=$(mktemp -d) && trap 'rm -rf "$work"' EXIT
 COPYFILE_DISABLE=1 tar czf "$work/app.tgz" --exclude '._*' --exclude node_modules --exclude .next --exclude .env --exclude .secret --exclude '*.db' .
 aws s3 cp --only-show-errors "$work/app.tgz" "s3://$BUCKET/setup/app.tgz"
 aws s3 cp --only-show-errors aws/server.sh "s3://$BUCKET/setup/server.sh"
-if ! aws s3 ls "s3://$BUCKET/backups/" >/dev/null 2>&1; then
-  echo "Copying your workspace..."
-  docker compose exec -T db pg_dump -U shortlist -d shortlist --no-owner > "$work/workspace.sql"
-  aws s3 cp --only-show-errors "$work/workspace.sql" "s3://$BUCKET/setup/workspace.sql"
-fi
 
 until [ "$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$SERVER" --query 'InstanceInformationList[0].PingStatus' --output text)" = Online ]; do sleep 5; done
 echo "Installing (about 10 minutes the first time)..."
@@ -36,4 +32,4 @@ id=$(aws ssm send-command --instance-ids "$SERVER" --document-name AWS-RunShellS
 result() { aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER" --query "$1" --output text 2>/dev/null; }
 while s=$(result Status || echo Pending); [[ $s = Pending || $s = InProgress || $s = Delayed ]]; do sleep 10; done
 if [ "$s" != Success ]; then result StandardOutputContent | tail -20; result StandardErrorContent | tail -20; exit 1; fi
-echo "ShortlistPro is online: https://$HOST"
+result StandardOutputContent | grep "https://$HOST"

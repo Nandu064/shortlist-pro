@@ -244,7 +244,11 @@ function App() {
               await api("login", "POST", {
                 password,
                 setup: !session.registered,
+                code:
+                  new URLSearchParams(location.hash.slice(1)).get("setup") ||
+                  "",
               });
+              history.replaceState(null, "", location.pathname);
               qc.removeQueries({ queryKey: ["data"] });
             });
           }}
