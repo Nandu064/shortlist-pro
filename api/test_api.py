@@ -249,6 +249,23 @@ def test_one_account_per_email(client):
     assert join(client, "not-an-email").status_code == 422
 
 
+def test_follow_up_settings(client):
+    assert client.get("/api/data").json()["wait"] == 7
+    assert client.put("/api/wait/0").status_code == 400
+    assert client.put("/api/wait/366").status_code == 400
+    assert client.put("/api/wait/14").is_success
+    d = client.get("/api/data").json()
+    assert (d["wait"], d["goal"]) == (14, 10)
+
+    # Putting a suggestion off is remembered, but is not an edit worth listing.
+    j = client.post("/api/jobs", json={"company": "Quiet"}).json()
+    path = "/api/jobs/" + j["id"]
+    assert client.put(path, json={**j, "nudged": "2026-12-20"}).is_success
+    d = client.get("/api/data").json()
+    assert (d["job"][0]["nudged"], len(d["event"])) == ("2026-12-20", 1)
+    assert client.put(path, json={**j, "nudged": "soon"}).status_code == 422
+
+
 def test_accounts_cannot_reach_each_other(client, monkeypatch):
     mine = client.post("/api/jobs", json={"company": "Mine"}).json()
     cv = client.post(
@@ -261,6 +278,7 @@ def test_accounts_cannot_reach_each_other(client, monkeypatch):
         assert join(other, "other@example.com").is_success
         assert other.get("/api/data").json() == {
             "job": [], "resume": [], "inbox": [], "event": [], "goal": 10,
+            "wait": 7,
         }
         job, resume = "/api/jobs/" + mine["id"], "/api/resumes/" + cv["id"]
         for r in (

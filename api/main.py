@@ -478,15 +478,29 @@ def records(s, kind):
 def data(s: Session = DB):
     return {
         k: [a.out() for a in records(s, k)] for k in ("job", "resume", "inbox", "event")
-    } | {"goal": next((a.data["value"] for a in records(s, "goal")), 10)}
+    } | {
+        k: next((a.data["value"] for a in records(s, k)), default)
+        for k, default in (("goal", 10), ("wait", 7))
+    }
+
+
+def keep(s, kind, value):
+    user = s.info["user"]
+    s.merge(Record(id=f"{kind}-{user}", owner=user, kind=kind, data={"value": value}))
+    s.commit()
 
 
 @app.put("/api/goal/{value}")
 def goal(value: int, s: Session = DB):
     check(1 <= value <= 10000, "Invalid goal")
-    user = s.info["user"]
-    s.merge(Record(id="goal-" + user, owner=user, kind="goal", data={"value": value}))
-    s.commit()
+    keep(s, "goal", value)
+
+
+@app.put("/api/wait/{value}")
+def wait(value: int, s: Session = DB):
+    """Days without a reply before a follow-up is suggested."""
+    check(1 <= value <= 365, "Choose between 1 and 365 days")
+    keep(s, "wait", value)
 
 
 STAGES = [
@@ -515,6 +529,7 @@ class Job(BaseModel):
     applied: str = ""
     interview: str = ""
     follow: str = ""
+    nudged: str = ""  # when a follow-up was last done or put off
     next: str = ""
     priority: str = ""
     fit: str = ""
@@ -534,7 +549,7 @@ class Job(BaseModel):
         d = self.model_dump()
         d["company"] = self.company.strip()
         check(d["company"], "Company required")
-        for k in ("applied", "interview", "follow"):
+        for k in ("applied", "interview", "follow", "nudged"):
             if d[k]:
                 try:
                     d[k] = date.fromisoformat(d[k]).isoformat()
@@ -574,7 +589,7 @@ def create(j: Job, s: Session = DB):
 def update(id: str, j: Job, s: Session = DB):
     a = get(s, id)
     d = j.clean()
-    diff = [k for k in d if d[k] != a.data.get(k)]
+    diff = [k for k in d if k != "nudged" and d[k] != a.data.get(k)]
     if diff:
         event(
             s,

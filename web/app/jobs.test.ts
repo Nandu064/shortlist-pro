@@ -2,7 +2,9 @@ import { it, expect } from "vitest";
 import {
   convert,
   day,
+  age,
   demo,
+  silent,
   duplicate,
   fresh,
   Key,
@@ -108,4 +110,32 @@ it("finds a job that was already added", () => {
   expect(link("https://example.com")).toBe(undefined);
   expect(link("not a link")).toBe(undefined);
   expect(duplicate(list[0], list)).toBe(undefined);
+});
+it("shows the age of an application and suggests follow-ups", () => {
+  const make = (id: string, ago: number, more = {}) => ({
+    ...fresh(),
+    id,
+    applied: day(-ago),
+    ...more,
+  });
+  expect(age(make("", 0))).toBe("today");
+  expect(age(make("", 1))).toBe("1 day ago");
+  expect(age(make("", 200))).toBe("200 days ago");
+  expect(age(make("", -1))).toBe("");
+  expect(age(make("", 9, { status: "Interview" }))).toBe("");
+  const list = [
+    make("recent", 6),
+    make("exact", 7),
+    make("old", 20),
+    make("planned", 20, { follow: day(2) }),
+    make("booked", 20, { interview: day(2) }),
+    make("closed", 20, { status: "Closed" }),
+    make("put off", 20, { nudged: day(-3) }),
+    make("again", 30, { nudged: day(-7) }),
+    make("no date", 0, { applied: "" }),
+  ];
+  const ids = (wait: number) => silent(list, wait).map((j) => j.id);
+  expect(ids(7)).toEqual(["again", "old", "exact"]);
+  expect(ids(25)).toEqual([]);
+  expect(ids(3)).toContain("put off");
 });

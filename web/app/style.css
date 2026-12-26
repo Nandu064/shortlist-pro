@@ -380,6 +380,13 @@ small {
   padding: 14px 0;
   border-bottom: 1px solid var(--border);
 }
+.nudge {
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.nudge .grow {
+  flex-basis: 100%;
+}
 .task:last-child {
   border: none;
 }
