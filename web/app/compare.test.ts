@@ -50,12 +50,14 @@ it("counts bonus and stock for one year", () => {
   expect(extra("$1k per quarter", 100000)).toBe(4000);
   expect(extra("4-year grant of $40,000", 100000)).toBe(10000);
   expect(extra("$40,000 over 4 years, 1 year cliff", 100000)).toBe(10000);
+  for (const text of ["$48,000 over 48 months", "48-month grant of $48,000", "$48,000 over four years", "$48,000 over 4 years, vesting monthly", "$48,000 over 4 years, quarterly vesting", "$1,000 a month for 12 months"])
+    expect([text, extra(text, 100000)]).toEqual([text, 12000]);
   expect(extra("5000", 100000)).toBe(5000);
   expect(extra("2.5% per quarter", 100000)).toBe(10000);
   expect(extra("10% a year, paid quarterly", 100000)).toBe(10000);
   expect(extra("$8,000 annual bonus, paid quarterly", 100000)).toBe(8000);
   // Unclear amounts are left out.
-  for (const text of ["4 years", "4-year grant, 1-year cliff, $40,000", "$40,000, vests slowly", "10% up to $5,000", "$5,000 or $8,000", "500 shares over 4 years", "$8,000 paid quarterly", "10%, paid quarterly"])
+  for (const text of ["4 years", "4-year grant, 1-year cliff, $40,000", "$40,000, vests slowly", "10% up to $5,000", "$5,000 or $8,000", "500 shares over 4 years", "$8,000 paid quarterly", "$5,000 after 6 months", "$5,000 after 2 years", "$10,000 a year for 4 years", "$1,000 a month for 24 months", "$48,000 over 16 quarters", "10%, paid quarterly"])
     expect([text, extra(text, 100000)]).toEqual([text, null]);
   expect(extra("500 RSUs", 100000)).toBe(null);
   expect(extra("Discretionary", 100000)).toBe(null);

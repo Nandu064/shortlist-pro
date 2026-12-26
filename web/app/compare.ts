@@ -58,7 +58,17 @@ export function yearly(written: string): Pay | null {
   return { low: low * times, high: high * times, hourly: times === 2080 };
 }
 // A bonus or stock for one year: "$5,000", "10%" of the pay, or "$40,000 over 4 years".
-export function extra(text: string, pay: number): number | null {
+export function extra(written: string, pay: number): number | null {
+  const words = ["one", "two", "three", "four", "five", "six"];
+  const text = written
+    .replace(/\b(one|two|three|four|five|six)(?=[ -]?(?:years?|yrs?)\b)/gi, (w) =>
+      String(words.indexOf(w.toLowerCase()) + 1),
+    )
+    // "48 months" is 4 years.
+    .replace(/\b(\d+)[ -]?(?:months?|mos?)\b/gi, (_, n) => +n / 12 + " years")
+    // How often stock vests does not change its total.
+    .replace(/\b(?:monthly|quarterly|annual|yearly) (?=vest)/gi, "")
+    .replace(/\b(vest\w*) (?:monthly|quarterly|annually|yearly|(?:each|every|per) (?:month|quarter|year))\b/gi, "$1");
   if (!text.trim()) return 0;
   if (/^(?:no|none|n\/a|0)$/i.test(text.trim())) return 0;
   if (foreign.test(text) || twice.test(text)) return null;
@@ -83,12 +93,17 @@ export function extra(text: string, pay: number): number | null {
   // The amount has a dollar sign, or it is the only number that is not a time.
   const marked = all.filter((m) => m[1]),
     amounts = marked.length ? marked : all;
-  const count = [...text.matchAll(/(\d+)[ -]?(?:years?|yrs?)\b/gi)].map((m) => +m[1]),
-    over = text.match(/(?:over|\/|for|across) ?(\d+)[ -]?(?:years?|yrs?)\b/i),
+  const count = [...text.matchAll(/(\d+(?:\.\d+)?)[ -]?(?:years?|yrs?)\b/gi)].map((m) => +m[1]),
+    over = text.match(/(?:over|\/|for|across) ?(\d+(?:\.\d+)?)[ -]?(?:years?|yrs?)\b/i),
     years = over ? +over[1] : (count[0] ?? 1);
   if (
     amounts.length !== 1 ||
-    !years ||
+    // Part of a year, or a time that is not in years or months.
+    years < 1 ||
+    /\d[ -]?(?:days?|weeks?|quarters?)\b/i.test(text) ||
+    // "$10,000 a year for 4 years" or "after 2 years" is not a total to divide.
+    (years > 1 &&
+      (often > 1 || /\b(?:per|a|each|every) year\b|\b(?:after|within)\b/i.test(text))) ||
     (!over && new Set(count).size > 1) ||
     // Vesting over an unknown time says nothing about one year.
     (/\bvest/i.test(text) && !count.length) ||
