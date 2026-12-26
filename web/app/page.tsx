@@ -224,6 +224,7 @@ function App() {
     [stage, filter] = useState(""),
     [source, setSource] = useState(""),
     [pg, turn] = useState(0),
+    [picked, pick] = useState<string[]>([]),
     [period, range] = useState("Daily");
   const dialog = useRef<HTMLDivElement>(null),
     opener = useRef<HTMLElement | null>(null);
@@ -553,7 +554,19 @@ function App() {
       sort,
     ),
     pages = Math.ceil(found.length / 10),
-    index = Math.max(0, Math.min(pg, pages - 1));
+    index = Math.max(0, Math.min(pg, pages - 1)),
+    // Jobs hidden by a filter are never changed by accident.
+    chosen = found.filter((a) => picked.includes(a.id!));
+  const count = (list: Job[]) =>
+    list.length + (list.length === 1 ? " job" : " jobs");
+  // Asks first, then changes every chosen job in one go.
+  function together(question: string, msg: string, fn: () => Promise<unknown>) {
+    if (!confirm(question)) return;
+    run(async () => {
+      await fn();
+      pick([]);
+    }, msg);
+  }
   function show(a: Job = fresh()) {
     edit(a);
     setBefore(a);
@@ -692,7 +705,23 @@ function App() {
               let t = tasks(a)[0];
               return (
                 <tr key={a.id} onClick={() => show(a)}>
-                  <td>
+                  <td className={all ? "pick" : ""}>
+                    {all && (
+                      <label onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          aria-label={"Select " + a.company + " " + a.role}
+                          checked={picked.includes(a.id!)}
+                          onChange={() =>
+                            pick(
+                              picked.includes(a.id!)
+                                ? picked.filter((id) => id !== a.id)
+                                : [...picked, a.id!],
+                            )
+                          }
+                        />
+                      </label>
+                    )}
                     <button className="identity" onClick={() => show(a)}>
                       {initials(a)}
                       <span>
@@ -1300,11 +1329,30 @@ function App() {
                   ))}
                 </select>
               </div>
+              {!!found.length && (
+                <label className="all">
+                  <input
+                    type="checkbox"
+                    checked={chosen.length === found.length}
+                    ref={(box) => {
+                      if (box)
+                        box.indeterminate =
+                          !!chosen.length && chosen.length < found.length;
+                    }}
+                    onChange={() =>
+                      pick(
+                        chosen.length === found.length
+                          ? []
+                          : found.map((a) => a.id!),
+                      )
+                    }
+                  />
+                  Select all {count(found)}
+                </label>
+              )}
               {table(found.slice(index * 10, index * 10 + 10), true)}
               <div className="row">
-                <p role="status">
-                  {found.length} {found.length === 1 ? "job" : "jobs"}
-                </p>
+                <p role="status">{count(found)}</p>
                 {pages > 1 && <div className="tools">
                   <B
                     variant="outline"
@@ -1325,6 +1373,60 @@ function App() {
                   </B>
                 </div>}
               </div>
+              {!!chosen.length && (
+                <div className="bulk" role="group" aria-label="Selected jobs">
+                  <b role="status">{chosen.length} selected</b>
+                  <select
+                    aria-label="Move selected jobs to"
+                    value=""
+                    disabled={busy}
+                    onChange={(e) => {
+                      const to = e.target.value;
+                      together(
+                        "Move " + count(chosen) + " to " + to + "?",
+                        count(chosen) + " moved to " + to,
+                        () =>
+                          api(
+                            "jobs",
+                            "PUT",
+                            chosen
+                              .filter((a) => a.status !== to)
+                              .map((a) => moveTo(a, to)),
+                          ),
+                      );
+                    }}
+                  >
+                    <option value="">Move to…</option>
+                    {stages.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                  <B variant="outline" onClick={() => download(chosen)}>
+                    <Download /> Export
+                  </B>
+                  <B
+                    variant="danger"
+                    disabled={busy}
+                    onClick={() =>
+                      together(
+                        "Delete " + count(chosen) + "? This cannot be undone.",
+                        count(chosen) + " deleted",
+                        () =>
+                          api(
+                            "jobs/delete",
+                            "POST",
+                            chosen.map((a) => a.id),
+                          ),
+                      )
+                    }
+                  >
+                    <Trash2 /> Delete
+                  </B>
+                  <B variant="ghost" onClick={() => pick([])}>
+                    Clear
+                  </B>
+                </div>
+              )}
             </section>
           )}
           {page === 2 && (

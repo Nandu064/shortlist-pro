@@ -585,33 +585,59 @@ def create(j: Job, s: Session = DB):
     return a.out()
 
 
-@app.put("/api/jobs/{id}")
-def update(id: str, j: Job, s: Session = DB):
-    a = get(s, id)
-    d = j.clean()
+def rewrite(s, a, d):
     diff = [k for k in d if k != "nudged" and d[k] != a.data.get(k)]
     if diff:
         event(
             s,
             a,
             (
-                a.data["status"] + " → " + j.status
+                a.data["status"] + " → " + d["status"]
                 if "status" in diff
                 else "Edited " + ", ".join(diff)
             ),
         )
     a.data = d
+    return a
+
+
+def remove(s, ids):
+    for a in [get(s, id) for id in ids]:
+        s.delete(a)
+    for a in records(s, "event"):
+        if a.data["job"] in ids:
+            s.delete(a)
+    s.commit()
+
+
+@app.put("/api/jobs/{id}")
+def update(id: str, j: Job, s: Session = DB):
+    a = rewrite(s, get(s, id), j.clean())
     s.commit()
     return a.out()
 
 
+class SavedJob(Job):
+    id: str
+
+
+# Several jobs change together or not at all.
+@app.put("/api/jobs")
+def update_many(items: list[SavedJob], s: Session = DB):
+    for j in items:
+        d = j.clean()
+        rewrite(s, get(s, d.pop("id")), d)
+    s.commit()
+
+
+@app.post("/api/jobs/delete")
+def delete_many(ids: set[str], s: Session = DB):
+    remove(s, ids)
+
+
 @app.delete("/api/jobs/{id}")
 def delete(id: str, s: Session = DB):
-    s.delete(get(s, id))
-    for a in records(s, "event"):
-        if a.data["job"] == id:
-            s.delete(a)
-    s.commit()
+    remove(s, {id})
 
 
 class ImportedJob(Job):

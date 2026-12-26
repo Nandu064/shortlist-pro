@@ -266,6 +266,38 @@ def test_follow_up_settings(client):
     assert client.put(path, json={**j, "nudged": "soon"}).status_code == 422
 
 
+def test_several_jobs_change_together(client):
+    a, b, c = [
+        client.post("/api/jobs", json={"company": n, "status": "Applied"}).json()
+        for n in "ABC"
+    ]
+    closed = [{**j, "status": "Closed"} for j in (a, b)]
+    assert client.put("/api/jobs", json=closed).is_success
+    d = client.get("/api/data").json()
+    assert {j["company"]: j["status"] for j in d["job"]} == {
+        "A": "Closed", "B": "Closed", "C": "Applied",
+    }
+    assert sum(e["label"] == "Applied → Closed" for e in d["event"]) == 2
+
+    # One bad entry leaves every job as it was.
+    before = client.get("/api/data").json()
+    wrong = [{**c, "status": "Offer"}, {**a, "id": "missing"}]
+    assert client.put("/api/jobs", json=wrong).status_code == 404
+    assert client.post("/api/jobs/delete", json=[c["id"], "missing"]).status_code == 404
+    assert client.get("/api/data").json() == before
+
+    with TestClient(main.app, headers={"x-shortlist": "1"}) as other:
+        assert join(other, "other@example.com").is_success
+        assert other.put("/api/jobs", json=closed).status_code == 404
+        assert other.post("/api/jobs/delete", json=[a["id"]]).status_code == 404
+    assert client.get("/api/data").json() == before
+
+    assert client.post("/api/jobs/delete", json=[a["id"], b["id"]]).is_success
+    d = client.get("/api/data").json()
+    assert [j["company"] for j in d["job"]] == ["C"]
+    assert {e["job"] for e in d["event"]} == {c["id"]}
+
+
 def test_accounts_cannot_reach_each_other(client, monkeypatch):
     mine = client.post("/api/jobs", json={"company": "Mine"}).json()
     cv = client.post(
