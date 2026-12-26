@@ -31,7 +31,39 @@ export const labels = {
   reason: "Closing reason",
 };
 export type Key = keyof typeof labels;
-export type Job = Record<Key, string> & { id?: string; furthest?: string; nudged?: string };
+export type Round = {
+  date: string;
+  type: string;
+  people: string;
+  questions: string;
+  notes: string;
+  feedback: string;
+  done: boolean;
+};
+export type Job = Record<Key, string> & {
+  id?: string;
+  furthest?: string;
+  nudged?: string;
+  rounds?: Round[];
+};
+// Interviews still to come: each open round, and the job's own interview date
+// unless a round is already on that day.
+export function talks(j: Job) {
+  const all = j.rounds || [],
+    open = all
+      .map((r, n) => ({ date: r.date, name: r.type || "Interview", n }))
+      .filter((r) => r.date && !all[r.n].done);
+  return j.interview && !all.some((r) => r.date === j.interview)
+    ? [
+        ...open,
+        {
+          date: j.interview,
+          name: j.status === "Screening" ? "Screening call" : "Interview",
+          n: -1,
+        },
+      ]
+    : open;
+}
 export const keys = Object.keys(labels) as Key[];
 export const dates = ["applied", "deadline", "interview", "follow"];
 export const iso = (d: Date) =>
@@ -64,7 +96,7 @@ export const silent = (list: Job[], wait: number) =>
         j.status === "Applied" &&
         j.applied &&
         !j.follow &&
-        !j.interview &&
+        !talks(j).length &&
         since(j.applied) >= wait &&
         (!j.nudged || since(j.nudged) >= wait),
     )
@@ -105,7 +137,10 @@ export const wasSent = (j: Job) =>
 export const priorities = ["High", "Medium", "Low"];
 export const matches = (j: Job, query: string) => {
   const text = query.trim().toLowerCase();
-  return keys.some((k) => j[k].toLowerCase().includes(text));
+  return [
+    ...keys.map((k) => j[k]),
+    ...(j.rounds || []).flatMap((r) => [r.type, r.people, r.questions, r.notes, r.feedback]),
+  ].some((v) => v.toLowerCase().includes(text));
 };
 const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const employer = (s: string) =>
@@ -166,8 +201,7 @@ export const attention = {
   interviews: {
     name: "Interviews this week",
     has: (j: Job) =>
-      j.interview >= day() &&
-      j.interview <= sunday() &&
+      talks(j).some((t) => t.date >= day() && t.date <= sunday()) &&
       !["Offer", "Closed"].includes(j.status),
   },
   overdue: {

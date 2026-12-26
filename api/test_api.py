@@ -283,6 +283,36 @@ def test_closing_date(client):
     assert len(client.get("/api/data").json()["event"]) == len(d["event"])
 
 
+def test_interview_rounds(client):
+    round = {"date": "2026-12-30", "type": "Technical", "people": "Sam"}
+    j = client.post("/api/jobs", json={"company": "A", "rounds": [round, {}]}).json()
+    # The empty round is not kept.
+    assert [r["type"] for r in j["rounds"]] == ["Technical"]
+    assert j["rounds"][0]["done"] is False
+    path = "/api/jobs/" + j["id"]
+    for bad in ([{**round, "date": "soon"}], [round] * 21):
+        assert client.put(path, json={**j, "rounds": bad}).status_code == 422
+    history = lambda: [e["label"] for e in client.get("/api/data").json()["event"]]
+    assert client.put(path, json=j).is_success
+    assert len(history()) == 1
+    done = [{**j["rounds"][0], "done": True, "feedback": "Went well"}]
+    assert client.put(path, json={**j, "rounds": done}).json()["rounds"] == done
+    assert "Edited rounds" in history()
+    # Jobs from before this existed have none, and importing never removes any.
+    client.post("/api/import", json=[{"company": "A"}])
+    assert client.get("/api/data").json()["job"][0]["rounds"] == done
+    with main.Session(main.engine) as s:
+        a = s.get(main.Record, j["id"])
+        s.info["user"] = a.owner
+        a.data = {k: v for k, v in a.data.items() if k != "rounds"}
+        s.commit()
+    old = client.get("/api/data").json()["job"][0]
+    assert old["rounds"] == []
+    count = len(history())
+    assert client.put(path, json=old).is_success
+    assert len(history()) == count
+
+
 def test_several_jobs_change_together(client):
     a, b, c = [
         client.post("/api/jobs", json={"company": n, "status": "Applied"}).json()

@@ -13,6 +13,28 @@ export async function download(jobs: Job[]) {
     ]),
     "Application Tracker",
   );
+  const rounds = jobs.flatMap((j) =>
+    (j.rounds || []).map((r) => [
+      j.company,
+      j.role,
+      r.date,
+      r.type,
+      r.people,
+      r.questions,
+      r.notes,
+      r.feedback,
+      r.done ? "Yes" : "No",
+    ]),
+  );
+  if (rounds.length)
+    X.utils.book_append_sheet(
+      wb,
+      X.utils.aoa_to_sheet([
+        ["Company", "Role", "Date", "Type", "People", "Questions", "Preparation", "Feedback", "Done"],
+        ...rounds,
+      ]),
+      "Interviews",
+    );
   X.writeFile(wb, "Shortlist.xlsx");
 }
 export default function Importer({
