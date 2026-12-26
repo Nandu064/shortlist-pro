@@ -91,12 +91,14 @@ export function describe(text: string): Hints {
   // The top of a posting often reads "Role at Company" or "Company · Place".
   const top = lines.slice(0, 6);
   for (const line of top) {
-    const both = line.match(/^([^.:!?]{3,80}) at ([A-Z][^.:!?]{1,50})$/);
-    if (both && jobTitle.test(both[1])) {
-      add("role", both[1]);
-      add("company", both[2]);
+    for (const part of line.split(/ [·•|] /)) {
+      const both = part.match(/^([^.:!?]{3,80}) at ([A-Z][^.:!?]{1,50})$/);
+      if (both && jobTitle.test(both[1])) {
+        add("role", both[1]);
+        add("company", both[2]);
+      }
+      if (place.test(part)) add("location", part);
     }
-    for (const part of line.split(/ [·•|] /)) if (place.test(part)) add("location", part);
   }
   // "Company · Role · Place" and "Role | Company" are both common.
   const first = (top[0] || "").split(/ [·•|] /).find((x) => jobTitle.test(x)) || "";
