@@ -92,6 +92,16 @@ test("new workspace and spreadsheet import", async ({ page }) => {
   await page.getByRole("button", { name: "Offers to decide" }).click();
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await expect(page.locator("tbody")).toContainText("Test Example");
+  await page.getByRole("button", { name: "Offers to decide" }).click();
+  // Filters can be saved with a name, and stay after a reload.
+  await page.getByLabel("Search applications").fill("Quick");
+  await page.getByRole("button", { name: "Save these filters" }).click();
+  await form.getByLabel("Name").fill("My search");
+  await form.getByRole("button", { name: "Save filter" }).click();
+  await expect(form).toBeHidden();
+  await page.reload();
+  await page.getByRole("button", { name: "My search", exact: true }).click();
+  await expect(page.getByLabel("Search applications")).toHaveValue("Quick");
   // Analytics compares resumes, and marks one with few applications.
   await page.getByRole("button", { name: "Resumes", exact: true }).click();
   await page.locator("input[type=file]").setInputFiles({

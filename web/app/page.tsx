@@ -89,7 +89,16 @@ import {
 } from "./jobs";
 import Importer, { download } from "./importer";
 type Resume = { id: string; name: string; version: number; updated: number };
+type View = {
+  name: string;
+  q: string;
+  stage: string;
+  source: string;
+  focus: Focus | "";
+  sort: string;
+};
 type Data = {
+  views: View[];
   job: Job[];
   resume: Resume[];
   goal: number;
@@ -574,6 +583,23 @@ function App() {
     agenda = jobs.flatMap(tasks).sort((a, b) => a.date.localeCompare(b.date)),
     due = agenda.filter((t) => t.date <= day()),
     quiet = silent(jobs, data.wait);
+  const views = data.views || [],
+    current = { q: q.trim(), stage, source, focus, sort },
+    filtered = Object.values(current).some(Boolean),
+    active = views.find((v) =>
+      (Object.keys(current) as (keyof typeof current)[]).every(
+        (k) => v[k] === current[k],
+      ),
+    );
+  function use(v: Omit<View, "name">) {
+    search(v.q);
+    filter(v.stage);
+    setSource(v.source);
+    // An older filter may name a group that no longer exists.
+    setFocus(v.focus in attention ? v.focus : "");
+    order(v.sort in sorts ? v.sort : "");
+    turn(0);
+  }
   const setting = {
     goal: {
       title: "Weekly goal",
@@ -1650,6 +1676,49 @@ function App() {
                   ))}
                 </select>
               </div>
+              {(!!views.length || filtered) && (
+                <div className="tools views">
+                  {views.map((v) => (
+                    <span
+                      className={"chip" + (v === active ? " on" : "")}
+                      key={v.name}
+                    >
+                      <button
+                        aria-pressed={v === active}
+                        onClick={() =>
+                          use(
+                            v === active
+                              ? { q: "", stage: "", source: "", focus: "", sort: "" }
+                              : v,
+                          )
+                        }
+                      >
+                        {v.name}
+                      </button>
+                      <button
+                        aria-label={"Delete saved filter " + v.name}
+                        title="Delete this saved filter"
+                        disabled={busy}
+                        onClick={() =>
+                          change(
+                            "views",
+                            "PUT",
+                            views.filter((x) => x !== v),
+                            v.name + " deleted",
+                          )
+                        }
+                      >
+                        <X />
+                      </button>
+                    </span>
+                  ))}
+                  {filtered && !active && (
+                    <B variant="ghost" onClick={() => open("view")}>
+                      <Plus /> Save these filters
+                    </B>
+                  )}
+                </div>
+              )}
               {focus && (
                 <button
                   className="chip"
@@ -2291,7 +2360,9 @@ function App() {
                 ? j.id
                   ? "Edit application"
                   : "Add application"
-                : setting?.title || "Import applications"
+                : modal === "view"
+                  ? "Save filters"
+                  : setting?.title || "Import applications"
             }
             tabIndex={-1}
             className="panel stack modal"
@@ -2304,6 +2375,46 @@ function App() {
               <X />
             </button>
             {modal === "import" && <Importer submit={add} />}
+            {modal === "view" && (
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const value = new FormData(e.currentTarget).get("name");
+                  const name = String(value).trim();
+                  if (!name) return say("Enter a name");
+                  const same = (v: View) =>
+                    v.name.toLowerCase() === name.toLowerCase();
+                  if (
+                    views.some(same) &&
+                    !confirm("Replace the filter called " + name + "?")
+                  )
+                    return;
+                  change(
+                    "views",
+                    "PUT",
+                    [...views.filter((v) => !same(v)), { name, ...current }],
+                    name + " saved",
+                  );
+                }}
+              >
+                <h2>Save filters</h2>
+                <p>
+                  Keeps the current search, filters and order, ready to use on
+                  any device.
+                </p>
+                <label>
+                  Name
+                  <input
+                    required
+                    name="name"
+                    maxLength={40}
+                    placeholder="Such as Remote React jobs"
+                  />
+                </label>
+                <B>Save filter</B>
+              </form>
+            )}
             {setting && (
               <form
                 className="stack"

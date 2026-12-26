@@ -480,7 +480,7 @@ def data(s: Session = DB):
         k: [a.out() for a in records(s, k)] for k in ("job", "resume", "inbox", "event")
     } | {
         k: next((a.data["value"] for a in records(s, k)), default)
-        for k, default in (("goal", 10), ("wait", 7))
+        for k, default in (("goal", 10), ("wait", 7), ("views", []))
     }
 
 
@@ -501,6 +501,23 @@ def wait(value: int, s: Session = DB):
     """Days without a reply before a follow-up is suggested."""
     check(1 <= value <= 365, "Choose between 1 and 365 days")
     keep(s, "wait", value)
+
+
+class View(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    q: str = Field("", max_length=200)
+    stage: str = Field("", max_length=200)
+    source: str = Field("", max_length=300)
+    focus: str = Field("", max_length=20)
+    sort: str = Field("", max_length=20)
+
+
+@app.put("/api/views")
+def views(items: list[View], s: Session = DB):
+    """The saved filters of the Applications page, in the order shown."""
+    check(len(items) <= 20, "You can save up to 20 filters. Delete one first.")
+    check(len({v.name for v in items}) == len(items), "Each name can be used once")
+    keep(s, "views", [v.model_dump() for v in items])
 
 
 STAGES = [

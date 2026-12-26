@@ -298,6 +298,23 @@ def test_several_jobs_change_together(client):
     assert {e["job"] for e in d["event"]} == {c["id"]}
 
 
+def test_saved_filters(client):
+    view = {"name": "Mine", "q": "react", "stage": "Applied", "source": "",
+            "focus": "", "sort": "-applied"}
+    assert client.put("/api/views", json=[view]).is_success
+    assert client.get("/api/data").json()["views"] == [view]
+    assert client.put("/api/views", json=[view, view]).status_code == 400
+    assert client.put("/api/views", json=[{**view, "name": ""}]).status_code == 422
+    many = [{"name": str(i)} for i in range(21)]
+    assert client.put("/api/views", json=many).status_code == 400
+    with TestClient(main.app, headers={"x-shortlist": "1"}) as other:
+        assert join(other, "other@example.com").is_success
+        assert other.get("/api/data").json()["views"] == []
+    assert client.get("/api/data").json()["views"] == [view]
+    assert client.put("/api/views", json=[]).is_success
+    assert client.get("/api/data").json()["views"] == []
+
+
 def test_undo(client):
     a, b = [
         client.post("/api/jobs", json={"company": n, "status": "Applied"}).json()
@@ -355,7 +372,7 @@ def test_accounts_cannot_reach_each_other(client, monkeypatch):
         assert join(other, "other@example.com").is_success
         assert other.get("/api/data").json() == {
             "job": [], "resume": [], "inbox": [], "event": [], "goal": 10,
-            "wait": 7,
+            "wait": 7, "views": [],
         }
         job, resume = "/api/jobs/" + mine["id"], "/api/resumes/" + cv["id"]
         for r in (
