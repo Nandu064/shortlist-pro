@@ -51,16 +51,34 @@ export function extra(text: string, pay: number): number | null {
   if (/^(?:no|none|n\/a|0)$/i.test(text.trim())) return 0;
   if (foreign.test(text)) return null;
   const part = text.match(/(\d+(?:\.\d+)?)(?: ?(?:-|–|to) ?(\d+(?:\.\d+)?))? ?%/);
-  if (part) return pay ? (pay * (+part[1] + +(part[2] || part[1]))) / 200 : null;
-  const m = text.match(/\$? ?(\d[\d,]*(?:\.\d+)?)(?: ?(k)\b)?/i);
-  if (!m || /\b(?:shares?|units|options|rsus?)\b/i.test(text) && !text.includes("$")) return null;
-  const years = text.match(/(?:over|\/|for|across) ?(\d+)[ -]?(?:years?|yrs?)/i);
+  // "10% up to $5,000" needs a person to read it.
+  if (part)
+    return pay && !text.includes("$") ? (pay * (+part[1] + +(part[2] || part[1]))) / 200 : null;
+  const all = [
+    ...text.matchAll(/(\$ ?)?(?<![\w.])(\d[\d,]*(?:\.\d+)?)(?: ?(k)\b)?(?![ -]?(?:years?|yrs?)\b)/gi),
+  ];
+  // The amount has a dollar sign, or it is the only number that is not a time.
+  const marked = all.filter((m) => m[1]),
+    amounts = marked.length ? marked : all;
+  const count = [...text.matchAll(/(\d+)[ -]?(?:years?|yrs?)\b/gi)].map((m) => +m[1]),
+    over = text.match(/(?:over|\/|for|across) ?(\d+)[ -]?(?:years?|yrs?)\b/i),
+    years = over ? +over[1] : (count[0] ?? 1);
+  if (
+    amounts.length !== 1 ||
+    !years ||
+    (!over && new Set(count).size > 1) ||
+    // Vesting over an unknown time says nothing about one year.
+    (/\bvest/i.test(text) && !count.length) ||
+    (!marked.length && /\b(?:shares?|units|options|rsus?)\b/i.test(text))
+  )
+    return null;
+  const [m] = amounts;
   const often = /\b(?:quarterly|(?:per|a|each) quarter)\b/i.test(text)
     ? 4
     : /\b(?:monthly|(?:per|a|each) month)\b/i.test(text)
       ? 12
       : 1;
-  return (+m[1].replace(/,/g, "") * (m[2] ? 1000 : 1) * often) / (years ? +years[1] || 1 : 1);
+  return (+m[2].replace(/,/g, "") * (m[3] ? 1000 : 1) * often) / years;
 }
 export function money(j: Job) {
   const t = j.terms || {},

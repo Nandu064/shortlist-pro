@@ -34,6 +34,12 @@ it("counts bonus and stock for one year", () => {
   expect(extra("10-15%", 100000)).toBe(12500);
   expect(extra("$40,000 over 4 years", 100000)).toBe(10000);
   expect(extra("$1k per quarter", 100000)).toBe(4000);
+  expect(extra("4-year grant of $40,000", 100000)).toBe(10000);
+  expect(extra("$40,000 over 4 years, 1 year cliff", 100000)).toBe(10000);
+  expect(extra("5000", 100000)).toBe(5000);
+  // Unclear amounts are left out.
+  for (const text of ["4 years", "4-year grant, 1-year cliff, $40,000", "$40,000, vests slowly", "10% up to $5,000", "$5,000 or $8,000", "500 shares over 4 years"])
+    expect([text, extra(text, 100000)]).toEqual([text, null]);
   expect(extra("500 RSUs", 100000)).toBe(null);
   expect(extra("Discretionary", 100000)).toBe(null);
 });
