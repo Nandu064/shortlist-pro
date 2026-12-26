@@ -68,6 +68,15 @@ it("keeps other offers apart from pay and sponsorship", () => {
   );
   expect(describe("Manage budgets from $5,000 to $10,000.")).toEqual({});
 });
+it("finds the role anywhere in the heading", () => {
+  const role = "Senior Software Engineer";
+  expect(describe(`Northwind · ${role} · Austin, TX\nAbout Northwind`)).toEqual({
+    role,
+    company: "Northwind",
+    location: "Austin, TX",
+  });
+  expect(describe(`${role} | Northwind`).role).toBe(role);
+});
 it("reads the answer to a sponsorship label", () => {
   const visa = (text: string) => describe(text).visa;
   for (const text of [
@@ -89,6 +98,8 @@ it("reads the answer to a sponsorship label", () => {
   for (const text of [
     "Visa sponsorship available: depends on the role",
     "Do you require sponsorship? Yes",
+    "Do you require visa sponsorship: Yes",
+    "Will the candidate need sponsorship: No",
     "Will you need visa sponsorship? No",
   ])
     expect(visa(text)).toBeUndefined();

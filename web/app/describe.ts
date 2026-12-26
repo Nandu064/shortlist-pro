@@ -47,8 +47,11 @@ const label =
   /\bsponsorship(?: ?(?:[:–-]|\n(?=(?:yes|no)\b))| (?:is )?(?:available|offered|provided) ?(?:[:?–-]|\n(?=(?:yes|no)\b)))\s*([a-z/]*)/gi;
 function sponsors(text: string) {
   const answers: string[] = [];
-  const rest = text.replace(label, (_, answer) => {
-    answers.push(answer.toLowerCase());
+  const rest = text.replace(label, (_, answer: string, at: number) => {
+    // "Do you require sponsorship: Yes" is about the applicant.
+    const lead = text.slice(Math.max(0, at - 120), at).split(/[.!?\n]/).pop() || "";
+    if (!/\b(?:you|your|applicants?|candidates?|requir\w*|need\w*)\b/i.test(lead))
+      answers.push(answer.toLowerCase());
     return "\n";
   });
   const parts = rest.split(clause),
@@ -95,9 +98,10 @@ export function describe(text: string): Hints {
     }
     for (const part of line.split(/ [·•|] /)) if (place.test(part)) add("location", part);
   }
-  const first = top[0] || "";
-  if (first.length <= 80 && jobTitle.test(first) && !/[.:!?]$|\b(?:we|you|our|is|are)\b/i.test(first))
-    add("role", first.split(/ [·•|] /)[0]);
+  // "Company · Role · Place" and "Role | Company" are both common.
+  const first = (top[0] || "").split(/ [·•|] /).find((x) => jobTitle.test(x)) || "";
+  if (first.length <= 80 && !/[.:!?]$|\b(?:we|you|our|is|are)\b/i.test(first))
+    add("role", first);
   for (const line of lines) {
     const about = line.match(/^About ([A-Z][\w&.'-]*(?: [A-Z&][\w&.'-]*){0,3})$/);
     if (about && !/^(?:The|Us|You|Your|This|Our|Role|Job|Position|Company|Team)\b/i.test(about[1]))
