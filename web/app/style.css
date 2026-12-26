@@ -491,6 +491,53 @@ small {
 .scores .few small {
   color: var(--muted);
 }
+.days {
+  width: 100%;
+  max-width: 620px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 3px;
+}
+.days th,
+.days td {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+.days tr > :first-child {
+  width: 30px;
+  text-align: left;
+}
+.days thead th {
+  height: 20px;
+  overflow: visible;
+  text-align: left;
+}
+.days td {
+  height: clamp(20px, 5vw, 32px);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.days .ahead {
+  background: none;
+}
+.days .few {
+  background: color-mix(in srgb, var(--green) 18%, var(--card));
+}
+.days .some {
+  background: color-mix(in srgb, var(--green) 40%, var(--card));
+}
+.days .many {
+  background: var(--green);
+  color: var(--card);
+}
 .pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));

@@ -11,6 +11,7 @@ import {
   replies,
   attention,
   closes,
+  habit,
   sunday,
   toSubmit,
   stages,
@@ -203,6 +204,18 @@ it("finds what needs attention", () => {
   expect(toSubmit(list).map((j) => j.id)).toEqual(["ready", "high", "low", "any"]);
   expect(new Date(sunday() + "T12:00").getDay()).toBe(0);
   expect(sunday() >= day()).toBe(true);
+});
+it("counts applications per day", () => {
+  const at = (n: number) => ({ ...fresh(), applied: day(n) });
+  const weeks = habit([at(0), at(0), at(-7), at(-400), { ...fresh(), applied: "" }], 13);
+  const days = weeks.flat();
+  expect([weeks.length, days.length]).toEqual([13, 91]);
+  expect(days.every((d, i) => new Date(d.date + "T12:00").getDay() === (i + 1) % 7)).toBe(true);
+  expect(days[90].date).toBe(sunday());
+  expect(days.filter((d) => d.total)).toEqual([
+    { date: day(-7), total: 1 },
+    { date: day(), total: 2 },
+  ]);
 });
 it("follows closing dates until a job is sent", () => {
   const make = (id: string, n: number, status = "Saved") => ({

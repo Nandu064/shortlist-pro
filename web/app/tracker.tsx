@@ -82,6 +82,7 @@ import {
   percent,
   attention,
   closes,
+  habit,
   toSubmit,
   Focus,
   priorities,
@@ -1064,6 +1065,71 @@ function App({ visitor }: { visitor?: Session }) {
       <progress aria-label={name} max={all || 1} value={got} />
     </div>
   );
+  // Each day shows its number, so the color only helps.
+  function activity() {
+    const weeks = habit(sent, 13),
+      days = weeks.flat().filter((d) => d.date <= day()),
+      active = days.filter((d) => d.total),
+      total = active.reduce((n, d) => n + d.total, 0),
+      best = active.reduce((a, d) => (d.total >= a.total ? d : a), days[0]);
+    const named = (date: string, more: Intl.DateTimeFormatOptions) =>
+      new Date(date + "T12:00").toLocaleDateString("en-US", more);
+    const month = (w: number) => weeks[w][0].date.slice(0, 7);
+    return (
+      <section className="panel stack">
+        <h2>Applications per day</h2>
+        <p>
+          {total
+            ? `${total} in the last 13 weeks, on ${active.length} ${active.length === 1 ? "day" : "days"}. The busiest was ${named(best.date, { month: "long", day: "numeric" })} with ${best.total}.`
+            : "Nothing in the last 13 weeks. Days with applications will show here."}
+        </p>
+        <table className="days">
+          <thead>
+            <tr>
+              <th>
+                <span className="sr-only">Day</span>
+              </th>
+              {weeks.map((week, w) => (
+                <th key={week[0].date}>
+                  <span className="sr-only">
+                    Week of {named(week[0].date, { month: "long", day: "numeric" })}
+                  </span>
+                  {/* A month name needs the room of two weeks. */}
+                  {w < 12 && (w ? month(w) !== month(w - 1) : month(0) === month(1)) && (
+                    <span aria-hidden>{named(week[0].date, { month: "short" })}</span>
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {weeks[0].map((first, d) => (
+              <tr key={first.date}>
+                <th scope="row">{named(first.date, { weekday: "short" })}</th>
+                {weeks.map((week) => {
+                  const { date, total: n } = week[d];
+                  if (date > day()) return <td key={date} className="ahead" />;
+                  return (
+                    <td
+                      key={date}
+                      className={n > 3 ? "many" : n > 1 ? "some" : n ? "few" : ""}
+                      title={
+                        named(date, { weekday: "short", month: "short", day: "numeric" }) +
+                        ": " +
+                        n
+                      }
+                    >
+                      {n || <span className="sr-only">0</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    );
+  }
   function insights() {
     const month = (back: number) => {
       const d = new Date();
@@ -2088,6 +2154,7 @@ function App({ visitor }: { visitor?: Session }) {
                     imported without a Furthest Stage count as applications only.
                   </p>
                 </section>
+              {activity()}
               {insights()}
               {versus()}
             </>
