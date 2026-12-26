@@ -292,7 +292,9 @@ def test_contacts_follow_the_recruiter_name(client):
     assert data()["contacts"] == []
     sam = {"name": "Sam Lee", "email": "sam@example.com", "notes": "Agency"}
     assert client.put("/api/contacts?was=sam lee", json=sam).is_success
-    assert names() == {a["id"]: "Sam Lee", b["id"]: "Sam Lee", c["id"]: "Kim"}
+    # Saving details leaves the jobs alone.
+    before = {a["id"]: a["recruiter"], b["id"]: "sam lee", c["id"]: "Kim"}
+    assert names() == before
     # A new name moves with the jobs, and never joins two people by accident.
     put = lambda was, name: client.put(
         "/api/contacts", params={"was": was}, json={**sam, "name": name}
@@ -303,13 +305,23 @@ def test_contacts_follow_the_recruiter_name(client):
     assert put("Sam Lee", "Samantha Lee").is_success
     assert put("", "Alex").is_success
     assert sorted(x["name"] for x in data()["contacts"]) == ["Alex", "Samantha Lee"]
-    assert names()[a["id"]] == names()[b["id"]] == "Samantha Lee"
+    address = "Samantha Lee <sam@example.com>"
+    assert names() == {a["id"]: address, b["id"]: "Samantha Lee", c["id"]: "Kim"}
     assert put("Samantha Lee", "Samantha Lee").is_success
     assert len(data()["contacts"]) == 2
     # Deleting a contact leaves the jobs as they are.
     for x in data()["contacts"]:
         assert client.delete("/api/contacts/" + x["id"]).is_success
-    assert (data()["contacts"], names()[a["id"]]) == ([], "Samantha Lee")
+    assert (data()["contacts"], names()[a["id"]]) == ([], address)
+
+
+def test_similar_names_stay_apart(client):
+    for name in ("Groß", "Gross"):
+        client.post("/api/jobs", json={"company": "A", "recruiter": name})
+    params = {"was": "Gross"}
+    assert client.put("/api/contacts", params=params, json={"name": "Kim"}).is_success
+    jobs = client.get("/api/data").json()["job"]
+    assert sorted(j["recruiter"] for j in jobs) == ["Groß", "Kim"]
 
 
 def test_contacts_are_private(client):

@@ -211,8 +211,8 @@ it("turns recruiter names into contacts", () => {
   const at = (id: string, recruiter: string) => ({ ...fresh(), id, recruiter });
   const list = people(
     [
-      at("1", '"Sam Lee" <sam@example.com>'),
-      at("2", " sam  lee "),
+      at("1", " Sam  Lee "),
+      at("2", '"sam lee" <sam@example.com>'),
       at("3", "Kim"),
       at("4", ""),
       at("5", "<only@example.com>"),
@@ -222,8 +222,9 @@ it("turns recruiter names into contacts", () => {
   expect(list.map((c) => [c.name, c.email, c.phone, c.jobs.map((j) => j.id).join()])).toEqual([
     ["<only@example.com>", "only@example.com", "", "5"],
     ["kim", "", "1", "3"],
-    ["Sam Lee", "sam@example.com", "", "1,2"],
+    ["Sam  Lee", "sam@example.com", "", "1,2"],
   ]);
+  expect(people([at("1", "Groß"), at("2", "Gross")], []).length).toBe(2);
 });
 it("lists interview rounds still to come", () => {
   const round = (date: string, type = "", done = false) => ({

@@ -156,8 +156,11 @@ export function people(list: Job[], saved: Contact[]) {
   for (const j of list) {
     const key = person(j.recruiter);
     if (!key) continue;
-    if (!all.has(key)) {
-      const [, name, email] = j.recruiter.trim().match(/^(.*?)\s*<([^<>@\s]+@[^<>\s]+)>$/) || [];
+    const known = all.get(key),
+      [, name, email] = j.recruiter.trim().match(/^(.*?)\s*<([^<>@\s]+@[^<>\s]+)>$/) || [];
+    // An address may be written on only some of the jobs.
+    if (known && !known.id) known.email ||= email || "";
+    if (!known)
       all.set(key, {
         name: (name || "").replace(/^["']+|["']+$/g, "") || j.recruiter.trim(),
         company: "",
@@ -166,7 +169,6 @@ export function people(list: Job[], saved: Contact[]) {
         notes: "",
         jobs: [],
       });
-    }
     all.get(key)!.jobs.push(j);
   }
   return [...all.values()].sort((a, b) => a.name.localeCompare(b.name));

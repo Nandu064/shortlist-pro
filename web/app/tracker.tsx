@@ -1565,7 +1565,7 @@ function App({ visitor }: { visitor?: Session }) {
           Recruiters and other people in your job search. The Recruiter field of
           a job links it to a person here.
         </p>
-        {contacts.length > 5 && (
+        {(contacts.length > 5 || !!find) && (
           <input
             type="search"
             aria-label="Search contacts"

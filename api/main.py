@@ -558,7 +558,7 @@ def delete_view(id: str, s: Session = DB):
 def person(name):
     """The same person can be written as Sam Lee or as Sam Lee <sam@example.com>."""
     name = " ".join(name.split())
-    return (re.sub(r" ?<[^<>]*>$", "", name).strip(" \"'") or name).casefold()
+    return (re.sub(r" ?<[^<>]*>$", "", name).strip(" \"'") or name).lower()
 
 
 class Contact(BaseModel):
@@ -593,9 +593,14 @@ def save_contact(c: Contact, was: str = "", s: Session = DB):
     else:
         id = "contact-" + hashlib.sha256(f"{user} {key}".encode()).hexdigest()
         s.add(Record(id=id, owner=user, kind="contact", data=value))
-    for a in linked:
-        if old and person(a.data["recruiter"]) == old and a.data["recruiter"] != name:
-            rewrite(s, a, {**a.data, "recruiter": name})
+    for a in linked if old and key != old else []:
+        text = " ".join(a.data["recruiter"].split())
+        if person(text) == old:
+            # Keep an address that is written after the name.
+            address = re.search(r" ?<[^<>]*>$", text)
+            keep = address and not name.endswith(">")
+            new = f"{name} {address[0].strip()}" if keep else name
+            rewrite(s, a, {**a.data, "recruiter": new})
     try:
         s.commit()
     except sa.exc.IntegrityError:
