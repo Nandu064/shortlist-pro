@@ -62,6 +62,11 @@ it("finds the role anywhere in the heading", () => {
     location: "Austin, TX",
   });
   expect(describe(`${role} | Northwind`).role).toBe(role);
+  expect(describe(`${role} at Northwind · Austin, TX`)).toEqual({
+    role,
+    company: "Northwind",
+    location: "Austin, TX",
+  });
 });
 it("reads the answer to a sponsorship label", () => {
   const visa = (text: string) => describe(text).visa;
