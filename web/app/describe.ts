@@ -44,19 +44,19 @@ function pay(text: string) {
 // available" is not mistaken for a refusal. Mixed answers are left out.
 // A label such as "Sponsorship available: No" is read by its answer.
 const label =
-  /\bsponsorship(?: ?(?:[:–-]|\n(?=(?:yes|no)\b))| (?:is )?(?:available|offered|provided) ?(?:[:?–-]|\n(?=(?:yes|no)\b)))\s*([a-z/]*)/gi;
+  /\bsponsorship(?: ?(?:[:–-]|\n(?=(?:yes|no)\b))| (?:is )?(?:available|offered|provided) ?(?:[:?–-]|\n(?=(?:yes|no)\b)))\s*([^.,;!(\n]*)/gi;
 function sponsors(text: string) {
   const answers: string[] = [];
   const rest = text.replace(label, (_, answer: string, at: number) => {
     // "Do you require sponsorship: Yes" is about the applicant.
     const lead = text.slice(Math.max(0, at - 120), at).split(/[.!?\n]/).pop() || "";
     if (!/\b(?:you|your|applicants?|candidates?|requir\w*|need\w*)\b/i.test(lead))
-      answers.push(answer.toLowerCase());
+      answers.push(answer.trim().toLowerCase());
     return "\n";
   });
   const parts = rest.split(clause),
     no =
-      answers.some((x) => /^(?:no|none|not|n\/a|unavailable)$/.test(x)) ||
+      answers.some((x) => /^(?:no|none|n\/a|unavailable|not (?:available|offered|provided|possible))$/.test(x)) ||
       parts.some((x) => noVisa.test(x)),
     yes =
       answers.some((x) => /^(?:yes|available|offered|provided)$/.test(x)) ||
@@ -66,7 +66,7 @@ function sponsors(text: string) {
 const noVisa =
   /\b(?:unable|not able|not eligible|cannot|can't|can not|do not|does not|don't|doesn't|will not|won't|without|no)\b[^.\n]{0,60}\bsponsor|\bsponsorship\b[^.\n]{0,20}\b(?:not|un)\s?(?:be )?(?:available|offered|provided)/i;
 const visa =
-  /\bsponsorship (?:is |may be )?(?:available|offered|provided)|\b(?:we|will|can|do) (?:offer|provide|sponsor)\b[^.\n]{0,30}\b(?:visa|h-?1b|sponsorship)/i;
+  /\bsponsorship (?:is )?(?:available|offered|provided)\b|\b(?:offer|provide) (?:(?:visa|h-?1b|work|full) ){0,3}sponsorship\b|\b(?:we|will|can|do) sponsor (?:[\w-]+ ){0,2}(?:visas?|h-?1bs?)\b/i;
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 // Suggests details that a job description clearly states. It runs in the
 // browser, and leaves out anything it would have to guess.
