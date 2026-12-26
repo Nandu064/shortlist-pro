@@ -149,6 +149,18 @@ export function duplicate(j: Job, list: Job[]) {
 }
 // The last day of this week, which starts on Monday.
 export const sunday = () => day(6 - ((new Date().getDay() + 6) % 7));
+// Applications per day for the latest weeks, oldest first. Each week starts on Monday.
+export function habit(list: Job[], weeks: number) {
+  const totals = new Map<string, number>(),
+    end = -since(sunday());
+  for (const { applied } of list) totals.set(applied, (totals.get(applied) || 0) + 1);
+  return Array.from({ length: weeks }, (_, w) =>
+    Array.from({ length: 7 }, (_, d) => {
+      const date = day(end - 7 * (weeks - 1 - w) - 6 + d);
+      return { date, total: totals.get(date) || 0 };
+    }),
+  );
+}
 // What needs doing, in the order it matters.
 export const attention = {
   interviews: {
