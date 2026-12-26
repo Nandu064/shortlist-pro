@@ -77,6 +77,8 @@ export function extra(written: string, pay: number): number | null {
     .replace(/ ?\/ ?(?:yr|year)\b/gi, " per year")
     // "48 months" is 4 years.
     .replace(/\b(\d+)[ -]?(?:months?|mos?)\b/gi, (_, n) => +n / 12 + " years")
+    // A cliff says when vesting starts, not how long it takes.
+    .replace(/\b\d+(?:\.\d+)?[ -]?(?:years?|yrs?) cliff\b|\bcliff (?:of |is |at )?\d+(?:\.\d+)?[ -]?(?:years?|yrs?)\b/gi, "cliff")
     // How often stock vests does not change its total.
     .replace(/\b(?:monthly|quarterly|annual|yearly) (?=vest)/gi, "")
     .replace(/\b(vest\w*) (?:monthly|quarterly|annually|yearly|(?:each|every|per) (?:month|quarter|year))\b/gi, "$1");
@@ -119,7 +121,7 @@ export function extra(written: string, pay: number): number | null {
       (often > 1 || /\b(?:per|a|each|every) year\b|\bannual|\byearly\b/i.test(text))) ||
     (!over && new Set(count).size > 1) ||
     // Vesting over an unknown time says nothing about one year.
-    (/\bvest/i.test(text) && !count.length) ||
+    (/\b(?:vest|cliff)/i.test(text) && !count.length) ||
     (!all[0][1] && /\b(?:shares?|units|options|rsus?)\b/i.test(text))
   )
     return null;
