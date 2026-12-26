@@ -17,7 +17,7 @@ Track applications, plan follow-ups, manage resume versions and see what is work
 
 [Features](#features) · [Quick start](#quick-start) · [Configuration](#configuration) · [Architecture](#architecture) · [Development](#development) · [Deploy to AWS](#deploy-to-aws)
 
-<img src="docs/overview.png" alt="Overview page with application totals, recent applications, today's priorities and a weekly goal" width="900">
+<img src="docs/overview.png" alt="Overview page with a daily plan, what needs attention, application totals and a weekly goal" width="900">
 
 </div>
 
@@ -25,9 +25,14 @@ Track applications, plan follow-ups, manage resume versions and see what is work
 
 - **Private accounts.** People register with a name, email and password, and see only their own jobs and resumes. New accounts can require an invite code.
 - **Seven-stage pipeline.** Saved, Ready to Submit, Applied, Screening, Interview, Offer and Closed, as a searchable table or a drag-and-drop board.
+- **Daily plan.** The first page shows today's interviews, follow-ups and saved jobs to submit, and counts what needs attention.
+- **Quick Add.** Log a job with five fields, add several in a row, and get a warning when a job was already added.
+- **Follow-up suggestions.** Applications with no reply are suggested for a follow-up after a number of days you choose.
+- **Bulk actions and undo.** Move, export or delete several jobs together, and undo a move, a completed task or a delete.
+- **Saved filters.** Keep a search, filters and order under a name, on every device.
 - **Excel and CSV import.** Choose the sheet and header row, map the columns and preview before saving. Importing the same file again updates existing jobs instead of duplicating them, and never overwrites your edits.
 - **Schedule.** Interviews and follow-ups in one list, with overdue items first.
-- **Analytics.** Applications over time, a stage funnel, and interview rates by source.
+- **Analytics.** Applications over time, a stage funnel, response rates by source and role, the usual wait for a reply, and a comparison of resumes.
 - **Resume library.** Upload PDF, DOCX or TXT files, keep versions, and link each job to the resume you sent.
 - **Excel export.** Download every job as a spreadsheet at any time.
 - **Continue with Google.** Optional sign-in that asks only for a name and email address.
@@ -38,7 +43,7 @@ Track applications, plan follow-ups, manage resume versions and see what is work
 
 | Board | Analytics |
 | --- | --- |
-| <img src="docs/board.png" alt="Board with a column for each application stage"> | <img src="docs/analytics.png" alt="Applications over time, application funnel and results by source"> |
+| <img src="docs/board.png" alt="Board with a column for each application stage"> | <img src="docs/analytics.png" alt="Applications over time, application funnel and response rates"> |
 
 <sub>Screenshots use fictional companies and jobs.</sub>
 
