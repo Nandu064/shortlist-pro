@@ -22,11 +22,13 @@ const twice = /\b(?:bi|semi)[ -]?(?:weekly|monthly|annual(?:ly)?)\b|\btwice\b|\b
 const benefit =
   /\b(?:hourly|daily|weekly|monthly|quarterly|yearly|annual(?:ly)?)(?: [a-z-]+){0,2}? (?:bonus(?:es)?|stipends?|allowances?|commissions?|benefits?|reimbursements?|housing|equity|stock|incentives?|premiums?|credits?)\b/gi;
 const joins = /[\d$,;()+]|\b(?:plus|and|with|includ\w+|excluding)\b/i;
+// "Paid monthly" can mean each month's amount, or a yearly amount in parts.
+const payout =
+  /,? ?\b(?:paid|payable)(?: out)? (?:bi-?|semi-?)?(?:daily|weekly|monthly|quarterly)\b/gi;
 export type Pay = { low: number; high: number; hourly: boolean };
 // Pay as dollars a year for full-time work. Null when the text does not say enough.
 export function yearly(written: string): Pay | null {
-  // How often it is paid out does not change the amount.
-  const text = written.replace(/,? ?\b(?:paid|payable|paid out) (?:out )?(?:bi-?|semi-?)?(?:daily|weekly|monthly|quarterly)\b/gi, "");
+  const text = written.replace(payout, "");
   if (foreign.test(text) || twice.test(text)) return null;
   const all = [...text.matchAll(/(\$ ?)?(?<![\w.])(\d[\d,]*(?:\.\d+)?)(?: ?(k)\b)?/gi)];
   const at = Math.max(0, all.findIndex((m) => m[1])),
@@ -49,7 +51,7 @@ export function yearly(written: string): Pay | null {
     number(m) * (m[3] || (last[3] && number(m) < 1000) ? 1000 : 1);
   const [low, high] = [thousands(first), thousands(last)].sort((a, b) => a - b);
   // "$55" alone could be anything, so it is not guessed.
-  if (!word && low < 10000) return null;
+  if (!word && low < (text === written ? 10000 : 40000)) return null;
   const times = word ? units.find(([r]) => r.test(word))![1] : 1;
   // Nobody is paid millions here, so the text means something else.
   if (!low || high * times > 3e6) return null;
@@ -68,6 +70,7 @@ export function extra(text: string, pay: number): number | null {
       : /\bmonthly\b|\b(?:per|a|each|every) month\b/i.test(text)
         ? 12
         : 1;
+  if (often > 1 && text.search(payout) >= 0) return null;
   const part = text.match(/(\d+(?:\.\d+)?)(?: ?(?:-|–|to) ?(\d+(?:\.\d+)?))? ?%/);
   // "10% up to $5,000" needs a person to read it.
   if (part)
