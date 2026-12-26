@@ -83,6 +83,8 @@ import {
   percent,
   attention,
   closes,
+  talks,
+  type Round,
   habit,
   toSubmit,
   Focus,
@@ -202,26 +204,27 @@ const letters = (name: string) => {
   const pick = words.length > 1 ? [words[0], words[words.length - 1]] : words;
   return pick.map((w) => Array.from(w)[0].toUpperCase()).join("");
 };
+// Interview rounds have their place in the list as n. Other dates have -1.
 function tasks(j: Job) {
-  return (["interview", "follow"] as const)
-    .filter(
-      (k) =>
-        j.status !== "Closed" &&
-        j[k] &&
-        (k === "follow" || j.status !== "Offer"),
-    )
-    .map((k) => ({
+  if (j.status === "Closed") return [];
+  return [
+    ...(j.status === "Offer" ? [] : talks(j)).map((t) => ({
+      ...t,
       j,
-      k,
-      date: j[k],
-      name:
-        k === "follow"
-          ? j.next || "Follow up"
-          : j.status === "Screening"
-            ? "Screening call"
-            : "Interview",
-    }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+      k: "interview" as const,
+    })),
+    ...(j.follow
+      ? [
+          {
+            j,
+            k: "follow" as const,
+            date: j.follow,
+            name: j.next || "Follow up",
+            n: -1,
+          },
+        ]
+      : []),
+  ].sort((a, b) => a.date.localeCompare(b.date));
 }
 export type Session = {
   active: boolean;
@@ -281,7 +284,9 @@ function App({ visitor }: { visitor?: Session }) {
   const dialog = useRef<HTMLDivElement>(null),
     opener = useRef<HTMLElement | null>(null);
   const unsaved =
-    modal === "job" && keys.some((k) => (j[k] || "") !== (before[k] || ""));
+    modal === "job" &&
+    (keys.some((k) => (j[k] || "") !== (before[k] || "")) ||
+      JSON.stringify(j.rounds || []) !== JSON.stringify(before.rounds || []));
   function open(name: string) {
     if (name) opener.current = document.activeElement as HTMLElement;
     setModal(name);
@@ -969,18 +974,27 @@ function App({ visitor }: { visitor?: Session }) {
   }
   function schedule(list: typeof agenda) {
     return list.length ? (
-      list.map(({ j: a, k, name, date }) => (
-        <div className="task" key={a.id + k}>
+      list.map(({ j: a, k, name, date, n }) => (
+        <div className="task" key={a.id + k + n}>
           <button
             className="tick"
             aria-label={"Complete: " + name + " · " + a.company}
-            title="Complete and clear this date"
+            title={n < 0 ? "Complete and clear this date" : "Mark this interview as done"}
             onClick={() =>
-              save({
-                ...a,
-                [k]: "",
-                nudged: k === "follow" ? day() : a.nudged,
-              })
+              save(
+                n < 0
+                  ? {
+                      ...a,
+                      [k]: "",
+                      nudged: k === "follow" ? day() : a.nudged,
+                    }
+                  : {
+                      ...a,
+                      rounds: a.rounds!.map((r, i) =>
+                        i === n ? { ...r, done: true } : r,
+                      ),
+                    },
+              )
             }
           >
             <Check />
@@ -999,7 +1013,7 @@ function App({ visitor }: { visitor?: Session }) {
               title="Add to Google Calendar"
               onClick={() =>
                 change(
-                  "calendar/" + a.id,
+                  "calendar/" + a.id + "?on=" + date,
                   "POST",
                   undefined,
                   "Added to Google Calendar",
@@ -1513,6 +1527,125 @@ function App({ visitor }: { visitor?: Session }) {
           </B>
         )}
       </div>
+    );
+  }
+  function rounds() {
+    const all = j.rounds || [];
+    const change = (n: number, more: Partial<Round>) =>
+      edit({ ...j, rounds: all.map((r, i) => (i === n ? { ...r, ...more } : r)) });
+    return (
+      <fieldset key="Interviews" className="stack">
+        <legend>Interview rounds</legend>
+        {all.map((r, n) => (
+          <details className="round" key={n} open={n >= (before.rounds || []).length}>
+            <summary>
+              {r.type || "Interview " + (n + 1)}
+              <small>
+                {[r.date && fmt(r.date), r.done && "Done"].filter(Boolean).join(" · ")}
+              </small>
+            </summary>
+            <div className="fields" role="group" aria-label={"Interview " + (n + 1)}>
+              <label>
+                Round date
+                <input
+                  type="date"
+                  value={r.date}
+                  onChange={(e) => change(n, { date: e.target.value })}
+                />
+              </label>
+              <label>
+                Type
+                <input
+                  list="rounds"
+                  value={r.type}
+                  placeholder="Phone call, technical, final…"
+                  onChange={(e) => change(n, { type: e.target.value })}
+                />
+              </label>
+              <label className="col-span-full">
+                People
+                <input
+                  value={r.people}
+                  placeholder="Who you will meet"
+                  onChange={(e) => change(n, { people: e.target.value })}
+                />
+              </label>
+              {(
+                [
+                  ["questions", "Questions"],
+                  ["notes", "Preparation"],
+                  ["feedback", "Feedback"],
+                ] as const
+              ).map(([k, name]) => (
+                <label className="col-span-full" key={k}>
+                  {name}
+                  <textarea
+                    rows={3}
+                    value={r[k]}
+                    placeholder={
+                      {
+                        questions: "Questions to ask, or that you expect",
+                        notes: "What to read, practice or bring",
+                        feedback: "How it went and what they said",
+                      }[k]
+                    }
+                    onChange={(e) => change(n, { [k]: e.target.value })}
+                  />
+                </label>
+              ))}
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={r.done}
+                  onChange={(e) => change(n, { done: e.target.checked })}
+                />
+                Done
+              </label>
+              <B
+                type="button"
+                variant="ghost"
+                className="justify-self-end"
+                onClick={() => edit({ ...j, rounds: all.filter((_, i) => i !== n) })}
+              >
+                <Trash2 /> Remove round
+              </B>
+            </div>
+          </details>
+        ))}
+        <datalist id="rounds">
+          {["Phone call", "Technical", "System design", "Behavioral", "Onsite", "Final"].map(
+            (x) => (
+              <option key={x} value={x} />
+            ),
+          )}
+        </datalist>
+        {all.length < 20 && (
+          <B
+            type="button"
+            variant="outline"
+            className="self-start"
+            onClick={() =>
+              edit({
+                ...j,
+                rounds: [
+                  ...all,
+                  {
+                    date: "",
+                    type: "",
+                    people: "",
+                    questions: "",
+                    notes: "",
+                    feedback: "",
+                    done: false,
+                  },
+                ],
+              })
+            }
+          >
+            <Plus /> Add interview round
+          </B>
+        )}
+      </fieldset>
     );
   }
   function group([name, list]: [string, Key[]]) {
@@ -2751,7 +2884,11 @@ function App({ visitor }: { visitor?: Session }) {
                   {/* Locked while saving, so nothing typed meanwhile is lost. */}
                   <fieldset className="stack" disabled={busy}>
                     {j.id ? (
-                      sections.map(group)
+                      <>
+                        {sections.slice(0, 2).map(group)}
+                        {rounds()}
+                        {sections.slice(2).map(group)}
+                      </>
                     ) : (
                       <>
                         <details className="more">

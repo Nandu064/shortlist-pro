@@ -12,6 +12,7 @@ import {
   attention,
   closes,
   habit,
+  talks,
   sunday,
   toSubmit,
   stages,
@@ -204,6 +205,34 @@ it("finds what needs attention", () => {
   expect(toSubmit(list).map((j) => j.id)).toEqual(["ready", "high", "low", "any"]);
   expect(new Date(sunday() + "T12:00").getDay()).toBe(0);
   expect(sunday() >= day()).toBe(true);
+});
+it("lists interview rounds still to come", () => {
+  const round = (date: string, type = "", done = false) => ({
+    date,
+    type,
+    people: "Sam Lee",
+    questions: "",
+    notes: "",
+    feedback: "",
+    done,
+  });
+  const make = (more = {}) => ({ ...fresh(), ...more });
+  const j = make({
+    status: "Interview",
+    interview: day(1),
+    rounds: [round(day(1), "Technical"), round(day(9)), round(day(-3), "Call", true), round("")],
+  });
+  expect(talks(j).map((t) => [t.name, t.n])).toEqual([
+    ["Technical", 0],
+    ["Interview", 1],
+  ]);
+  expect(talks({ ...j, interview: day(2) }).length).toBe(3);
+  expect(talks(make({ status: "Screening", interview: day() }))[0].name).toBe("Screening call");
+  expect(attention.interviews.has(make({ rounds: [round(day())] }))).toBe(true);
+  expect(attention.interviews.has(make({ rounds: [round(day(), "", true)] }))).toBe(false);
+  expect(silent([make({ applied: day(-20), rounds: [round(day(3))] })], 7)).toEqual([]);
+  expect(matches(j, "sam lee")).toBe(true);
+  expect(matches(j, "false")).toBe(false);
 });
 it("counts applications per day", () => {
   const at = (n: number) => ({ ...fresh(), applied: day(n) });

@@ -35,7 +35,11 @@ class Record(Base):
 
     def out(self):
         # Jobs saved by an older version may lack newer fields.
-        blank = dict.fromkeys(Job.model_fields, "") if self.kind == "job" else {}
+        blank = (
+            {**dict.fromkeys(Job.model_fields, ""), "rounds": []}
+            if self.kind == "job"
+            else {}
+        )
         return {
             **blank,
             **{k: v for k, v in self.data.items() if k != "text"},
@@ -561,6 +565,23 @@ STAGES = [
 ]
 
 
+class Round(BaseModel):
+    date: str = ""
+    type: str = ""
+    people: str = ""
+    questions: str = ""
+    notes: str = ""
+    feedback: str = ""
+    done: bool = False
+
+
+def day(value):
+    try:
+        return date.fromisoformat(value).isoformat() if value else ""
+    except ValueError:
+        raise HTTPException(422, "Check dates")
+
+
 class Job(BaseModel):
     company: str = Field(min_length=1, max_length=300)
     role: str = ""
@@ -592,17 +613,18 @@ class Job(BaseModel):
     resume: str = ""
     resume_file: str = ""
     reason: str = ""
+    rounds: list[Round] = Field([], max_length=20)
 
     def clean(self):
         d = self.model_dump()
         d["company"] = self.company.strip()
         check(d["company"], "Company required")
         for k in ("applied", "deadline", "interview", "follow", "nudged"):
-            if d[k]:
-                try:
-                    d[k] = date.fromisoformat(d[k]).isoformat()
-                except ValueError:
-                    raise HTTPException(422, "Check dates")
+            d[k] = day(d[k])
+        # A round that was added but never filled in is not kept.
+        d["rounds"] = [r for r in d["rounds"] if any(r.values())]
+        for r in d["rounds"]:
+            r["date"] = day(r["date"])
         check(
             not self.url or self.url.startswith(("http://", "https://")),
             "Use a complete http or https job link",
@@ -634,7 +656,7 @@ def create(j: Job, s: Session = DB):
 
 
 def rewrite(s, a, d):
-    diff = [k for k in d if k != "nudged" and d[k] != a.data.get(k, "")]
+    diff = [k for k in d if k != "nudged" and (d[k] or "") != (a.data.get(k) or "")]
     if diff:
         event(
             s,
@@ -1121,20 +1143,22 @@ def auth(s):
 
 
 @app.post("/api/calendar/{id}")
-def calendar(id: str, s: Session = DB):
+def calendar(id: str, on: str = "", s: Session = DB):
     d = get(s, id).data
-    check(d["interview"], "Set an interview date")
+    known = {d["interview"], *(r["date"] for r in d.get("rounds", []))}
+    on = on or d["interview"]
+    check(on and on in known, "Set an interview date")
     url = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
     r = httpx.post(
         url,
         headers=auth(s),
         json={
-            "id": hashlib.sha256((id + d["interview"]).encode()).hexdigest(),
+            "id": hashlib.sha256((id + on).encode()).hexdigest(),
             "summary": d["company"] + " interview · " + d["role"],
-            "start": {"date": d["interview"]},
+            "start": {"date": on},
             "end": {
                 "date": date.fromordinal(
-                    date.fromisoformat(d["interview"]).toordinal() + 1
+                    date.fromisoformat(on).toordinal() + 1
                 ).isoformat()
             },
         },
