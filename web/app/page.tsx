@@ -18,7 +18,6 @@ import {
 } from "recharts";
 import {
   Copy,
-  ListChecks,
   LayoutDashboard,
   BriefcaseBusiness,
   Columns3,
@@ -152,6 +151,8 @@ const fmt = (d: string) =>
             day: "numeric",
             year: d.slice(0, 4) === day().slice(0, 4) ? undefined : "numeric",
           });
+// The same file is the browser tab icon.
+const Logo = () => <img src="/icon.svg" alt="" />;
 const title = (r: Resume) => r.name + " · v" + r.version;
 const badge = (s: string) => (
   <span className={"badge " + s.split(" ")[0].toLowerCase()}>{s}</span>
@@ -378,7 +379,7 @@ function App() {
           }}
         >
           <strong>
-            <ListChecks /> Shortlist
+            <Logo /> Shortlist
           </strong>
           <h1>{joining ? "Create your account" : "Welcome back"}</h1>
           <p>
@@ -464,7 +465,7 @@ function App() {
           }}
         >
           <strong>
-            <ListChecks /> Shortlist
+            <Logo /> Shortlist
           </strong>
           <h1>One last step</h1>
           <p>
@@ -805,7 +806,7 @@ function App() {
           <PanelLeft />
         </button>
         <strong>
-          <ListChecks />
+          <Logo />
           <span>Shortlist</span>
         </strong>
         {panel && (
@@ -814,7 +815,7 @@ function App() {
         <nav aria-label="Pages" className={panel === "menu" ? "open" : ""}>
           <div className="navtop">
             <strong>
-              <ListChecks />
+              <Logo />
               <span>Shortlist</span>
             </strong>
             <button aria-label="Close menu" onClick={() => slide("")}>

@@ -14,14 +14,16 @@ export function Contact() {
 export function Legal({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="legal">
-      <Link href="/">← Back to Shortlist</Link>
+      <Link href="/" className="home">
+        <img src="/icon.svg" alt="" /> ← Back to Shortlist
+      </Link>
       <h1>{title}</h1>
       <p>Last updated: December 25, 2026</p>
       {children}
       <hr />
-      <nav aria-label="Legal">
+      <footer>
         <Link href="/privacy">Privacy Policy</Link> · <Link href="/terms">Terms</Link>
-      </nav>
+      </footer>
     </main>
   );
 }

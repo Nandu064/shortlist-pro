@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="web/app/icon.svg" alt="Shortlist Pro logo" width="96">
+
 # Shortlist Pro
 
 **A private, self-hosted workspace for running your job search.**
