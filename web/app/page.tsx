@@ -118,6 +118,8 @@ const sections: [string, Key[]][] = [
   ["Contact and resume", ["recruiter", "resume", "resume_file"]],
   ["Details", ["reason", "description", "notes"]],
 ];
+// Enough to log a job in a few seconds. The rest is under "More details".
+const quick: Key[] = ["company", "role", "url", "status", "resume"];
 const sorts = {
   "": "Sort: Latest changes",
   company: "Company A to Z",
@@ -554,6 +556,15 @@ function App() {
   function save(a: Job) {
     change(a.id ? "jobs/" + a.id : "jobs", a.id ? "PUT" : "POST", a);
   }
+  function saveAndAdd() {
+    run(async () => {
+      await api("jobs", "POST", j);
+      const next = fresh();
+      edit(next);
+      setBefore(next);
+      dialog.current?.querySelector<HTMLElement>("input")?.focus();
+    }, j.company + " saved. Add the next one.");
+  }
   function add(items: Job[]) {
     run(async () => {
       const r = await api("import", "POST", items);
@@ -786,6 +797,99 @@ function App() {
       };
     },
   );
+  function field(k: Key) {
+    const props = {
+      value: j[k],
+      onChange: (
+        e: React.ChangeEvent<
+          | HTMLInputElement
+          | HTMLSelectElement
+          | HTMLTextAreaElement
+        >,
+      ) => edit({ ...j, [k]: e.target.value }),
+    };
+    return (
+      <label
+        key={k}
+        className={
+          ["notes", "description"].includes(k)
+            ? "col-span-full"
+            : ""
+        }
+      >
+        {k === "resume"
+          ? "Resume version"
+          : k === "fit"
+            ? "Fit score (0 to 100)"
+            : labels[k]}
+        {k === "status" ? (
+          <select
+            {...props}
+            onChange={(e) => edit(moveTo(j, e.target.value))}
+          >
+            {stages.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        ) : k === "resume" ? (
+          <select {...props}>
+            <option value="">No resume linked</option>
+            {resumes.map((r) => (
+              <option key={r.id} value={r.id}>
+                {title(r)}
+              </option>
+            ))}
+          </select>
+        ) : k === "priority" ? (
+          <select {...props}>
+            <option value="">Not set</option>
+            {/* Keep other words that came from a spreadsheet. */}
+            {Array.from(
+              new Set([...priorities, before[k]]),
+            )
+              .filter(Boolean)
+              .map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+          </select>
+        ) : ["description", "notes"].includes(k) ? (
+          <textarea rows={3} {...props} />
+        ) : (
+          <input
+            required={k === "company"}
+            {...(k === "fit" && {
+              inputMode: "numeric",
+              placeholder: "How well you match, 100 is best",
+              title: "A whole number from 0 to 100",
+              // Older values such as 8/10 stay until changed.
+              pattern:
+                j.fit === before.fit
+                  ? undefined
+                  : "100|[0-9]{1,2}",
+            })}
+            type={
+              dates.includes(k)
+                ? "date"
+                : k === "url"
+                  ? "url"
+                  : "text"
+            }
+            {...props}
+          />
+        )}
+      </label>
+    );
+  }
+  function group([name, list]: [string, Key[]]) {
+    return (
+      <fieldset className="fields" key={name}>
+        <legend>{name}</legend>
+        {list
+          .filter((k) => k !== "reason" || j.status === "Closed" || j.reason)
+          .map(field)}
+      </fieldset>
+    );
+  }
   return (
     <div className={"shell" + (mini ? " mini" : "")}>
       <header inert={!!modal}>
@@ -1684,103 +1788,46 @@ function App() {
                 <h2>{j.id ? "Edit application" : "Add application"}</h2>
                 <form
                   className="stack"
+                  // A closed section would hide the box that needs fixing.
+                  onInvalidCapture={(e) => {
+                    const more = (e.target as HTMLElement).closest("details");
+                    if (more) more.open = true;
+                  }}
                   onSubmit={(e) => {
                     e.preventDefault();
-                    save(j);
+                    const { submitter } = e.nativeEvent as SubmitEvent;
+                    if (submitter?.id === "another") saveAndAdd();
+                    else save(j);
                   }}
                 >
-                  {sections.map(([name, list]) => (
-                  <fieldset className="fields" key={name}>
-                    <legend>{name}</legend>
-                    {list.filter(
-                      (k) => k !== "reason" || j.status === "Closed" || j.reason,
-                    ).map((k) => {
-                      const props = {
-                        value: j[k],
-                        onChange: (
-                          e: React.ChangeEvent<
-                            | HTMLInputElement
-                            | HTMLSelectElement
-                            | HTMLTextAreaElement
-                          >,
-                        ) => edit({ ...j, [k]: e.target.value }),
-                      };
-                      return (
-                        <label
-                          key={k}
-                          className={
-                            ["notes", "description"].includes(k)
-                              ? "col-span-full"
-                              : ""
-                          }
-                        >
-                          {k === "resume"
-                            ? "Resume version"
-                            : k === "fit"
-                              ? "Fit score (0 to 100)"
-                              : labels[k]}
-                          {k === "status" ? (
-                            <select
-                              {...props}
-                              onChange={(e) => edit(moveTo(j, e.target.value))}
-                            >
-                              {stages.map((s) => (
-                                <option key={s}>{s}</option>
-                              ))}
-                            </select>
-                          ) : k === "resume" ? (
-                            <select {...props}>
-                              <option value="">No resume linked</option>
-                              {resumes.map((r) => (
-                                <option key={r.id} value={r.id}>
-                                  {title(r)}
-                                </option>
-                              ))}
-                            </select>
-                          ) : k === "priority" ? (
-                            <select {...props}>
-                              <option value="">Not set</option>
-                              {/* Keep other words that came from a spreadsheet. */}
-                              {Array.from(
-                                new Set([...priorities, before[k]]),
-                              )
-                                .filter(Boolean)
-                                .map((s) => (
-                                  <option key={s}>{s}</option>
-                                ))}
-                            </select>
-                          ) : ["description", "notes"].includes(k) ? (
-                            <textarea rows={3} {...props} />
-                          ) : (
-                            <input
-                              required={k === "company"}
-                              {...(k === "fit" && {
-                                inputMode: "numeric",
-                                placeholder: "How well you match, 100 is best",
-                                title: "A whole number from 0 to 100",
-                                // Older values such as 8/10 stay until changed.
-                                pattern:
-                                  j.fit === before.fit
-                                    ? undefined
-                                    : "100|[0-9]{1,2}",
-                              })}
-                              type={
-                                dates.includes(k)
-                                  ? "date"
-                                  : k === "url"
-                                    ? "url"
-                                    : "text"
-                              }
-                              {...props}
-                            />
-                          )}
-                        </label>
-                      );
-                    })}
-                  </fieldset>
-                  ))}
+                  {j.id ? (
+                    sections.map(group)
+                  ) : (
+                    <>
+                      <div className="fields">{quick.map(field)}</div>
+                      {/* Ready when a job starts with notes, such as one from an email. */}
+                      <details className="more" open={!!before.notes}>
+                        <summary>More details</summary>
+                        <div className="stack">
+                          {sections
+                            .map(([name, list]): [string, Key[]] => [
+                              name,
+                              list.filter((k) => !quick.includes(k)),
+                            ])
+                            .map(group)}
+                        </div>
+                      </details>
+                    </>
+                  )}
                   <div className="row savebar">
-                    <B disabled={busy}>Save application</B>
+                    <div className="tools">
+                      <B disabled={busy}>Save application</B>
+                      {!j.id && (
+                        <B id="another" variant="outline" disabled={busy}>
+                          Save and add another
+                        </B>
+                      )}
+                    </div>
                     {j.url.match(/^https?:\/\//) && (
                       <a href={j.url} target="_blank" rel="noreferrer">
                         View posting

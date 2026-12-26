@@ -42,4 +42,20 @@ test("new workspace and spreadsheet import", async ({ page }) => {
   await expect(page.locator(".lane").nth(5)).toContainText("Test Example");
   await page.goto("http://localhost:3000/#overview");
   await expect(page.locator("tbody")).toContainText("Offer");
+  // Quick Add asks for the basics and can save several jobs in a row.
+  await page.getByRole("button", { name: "Add application" }).click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByLabel("Role")).toBeVisible();
+  await expect(form.getByLabel("Salary / rate")).toBeHidden();
+  await form.getByLabel("Company").fill("Quick One");
+  await form.getByRole("button", { name: "Save and add another" }).click();
+  await expect(page.getByText("Quick One saved")).toBeVisible();
+  await expect(form.getByLabel("Company")).toHaveValue("");
+  await form.getByLabel("Company").fill("Quick Two");
+  await form.getByText("More details").click();
+  await form.getByLabel("Salary / rate").fill("$60/hour");
+  await form.getByRole("button", { name: "Save application" }).click();
+  await expect(form).toBeHidden();
+  await expect(page.locator("tbody")).toContainText("Quick One");
+  await expect(page.locator("tbody")).toContainText("Quick Two");
 });
