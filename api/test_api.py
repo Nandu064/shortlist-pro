@@ -283,6 +283,58 @@ def test_closing_date(client):
     assert len(client.get("/api/data").json()["event"]) == len(d["event"])
 
 
+def test_contacts_follow_the_recruiter_name(client):
+    add = lambda **x: client.post("/api/jobs", json={"company": "A", **x}).json()
+    a = add(recruiter="Sam  Lee <sam@example.com>")
+    b, c = add(recruiter="sam lee"), add(recruiter="Kim")
+    data = lambda: client.get("/api/data").json()
+    names = lambda: {j["id"]: j["recruiter"] for j in data()["job"]}
+    assert data()["contacts"] == []
+    sam = {"name": "Sam Lee", "email": "sam@example.com", "notes": "Agency"}
+    assert client.put("/api/contacts?was=sam lee", json=sam).is_success
+    # Saving details leaves the jobs alone.
+    before = {a["id"]: a["recruiter"], b["id"]: "sam lee", c["id"]: "Kim"}
+    assert names() == before
+    # A new name moves with the jobs, and never joins two people by accident.
+    put = lambda was, name: client.put(
+        "/api/contacts", params={"was": was}, json={**sam, "name": name}
+    )
+    assert put("Sam Lee", "Kim").status_code == 409
+    assert put("", "SAM LEE").status_code == 409
+    assert put("Sam Lee", "  ").status_code == 400
+    assert put("Sam Lee", "Samantha Lee").is_success
+    assert put("", "Alex").is_success
+    assert sorted(x["name"] for x in data()["contacts"]) == ["Alex", "Samantha Lee"]
+    address = "Samantha Lee <sam@example.com>"
+    assert names() == {a["id"]: address, b["id"]: "Samantha Lee", c["id"]: "Kim"}
+    assert put("Samantha Lee", "Samantha Lee").is_success
+    assert len(data()["contacts"]) == 2
+    # Deleting a contact leaves the jobs as they are.
+    for x in data()["contacts"]:
+        assert client.delete("/api/contacts/" + x["id"]).is_success
+    assert (data()["contacts"], names()[a["id"]]) == ([], address)
+
+
+def test_similar_names_stay_apart(client):
+    for name in ("Groß", "Gross"):
+        client.post("/api/jobs", json={"company": "A", "recruiter": name})
+    params = {"was": "Gross"}
+    assert client.put("/api/contacts", params=params, json={"name": "Kim"}).is_success
+    jobs = client.get("/api/data").json()["job"]
+    assert sorted(j["recruiter"] for j in jobs) == ["Groß", "Kim"]
+
+
+def test_contacts_are_private(client):
+    client.put("/api/contacts", json={"name": "Sam"})
+    mine = client.get("/api/data").json()["contacts"][0]
+    with TestClient(main.app, headers={"x-shortlist": "1"}) as other:
+        assert join(other, "other@example.com").is_success
+        assert other.get("/api/data").json()["contacts"] == []
+        assert other.delete("/api/contacts/" + mine["id"]).is_success
+        assert other.put("/api/contacts", json={"name": "Sam"}).is_success
+    assert client.get("/api/data").json()["contacts"][0]["id"] == mine["id"]
+
+
 def test_interview_rounds(client):
     round = {"date": "2026-12-30", "type": "Technical", "people": "Sam"}
     j = client.post("/api/jobs", json={"company": "A", "rounds": [round, {}]}).json()
@@ -431,7 +483,7 @@ def test_accounts_cannot_reach_each_other(client, monkeypatch):
         assert join(other, "other@example.com").is_success
         assert other.get("/api/data").json() == {
             "job": [], "resume": [], "inbox": [], "event": [], "goal": 10,
-            "wait": 7, "views": [],
+            "wait": 7, "views": [], "contacts": [],
         }
         job, resume = "/api/jobs/" + mine["id"], "/api/resumes/" + cv["id"]
         for r in (
