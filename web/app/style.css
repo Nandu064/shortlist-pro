@@ -538,6 +538,27 @@ small {
   background: var(--green);
   color: var(--card);
 }
+.hints {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.hints > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hints span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hints small {
+  display: block;
+  color: var(--muted);
+}
 .pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));

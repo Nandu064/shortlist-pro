@@ -91,6 +91,7 @@ import {
 } from "./jobs";
 import Importer, { download } from "./importer";
 import { useAsk } from "./ask";
+import { describe } from "./describe";
 import { About, Intro } from "./welcome";
 type Resume = { id: string; name: string; version: number; updated: number };
 type View = {
@@ -1462,6 +1463,42 @@ function App({ visitor }: { visitor?: Session }) {
       </label>
     );
   }
+  // Details found in the description, offered only for fields that are empty.
+  function hints() {
+    const found = Object.entries(describe(j.description)).filter(
+      ([k]) => !j[k as Key].trim(),
+    ) as [Key, string][];
+    if (!found.length) return null;
+    return (
+      <div className="hints col-span-full" role="group" aria-label="Suggested details">
+        <b>Found in the description</b>
+        {found.map(([k, v]) => (
+          <div key={k}>
+            <span>
+              <small>{labels[k]}</small>
+              {v}
+            </span>
+            <B
+              type="button"
+              variant="outline"
+              aria-label={"Use " + labels[k] + ": " + v}
+              onClick={() => edit({ ...j, [k]: v })}
+            >
+              Use
+            </B>
+          </div>
+        ))}
+        {found.length > 1 && (
+          <B
+            type="button"
+            onClick={() => edit({ ...j, ...Object.fromEntries(found) })}
+          >
+            Use all {found.length}
+          </B>
+        )}
+      </div>
+    );
+  }
   function group([name, list]: [string, Key[]]) {
     return (
       <fieldset className="fields" key={name}>
@@ -1469,6 +1506,7 @@ function App({ visitor }: { visitor?: Session }) {
         {list
           .filter((k) => k !== "reason" || j.status === "Closed" || j.reason)
           .map(field)}
+        {list.includes("description") && hints()}
       </fieldset>
     );
   }
@@ -2674,6 +2712,17 @@ function App({ visitor }: { visitor?: Session }) {
                       sections.map(group)
                     ) : (
                       <>
+                        <details className="more">
+                          <summary>Fill from a job description</summary>
+                          <div className="fields">
+                            <p className="col-span-full">
+                              Paste the text below. It is read on this device and
+                              sent nowhere until you save the job.
+                            </p>
+                            {field("description")}
+                            {hints()}
+                          </div>
+                        </details>
                         <div className="fields">{quick.map(field)}</div>
                         {/* Ready when a job starts with notes, such as one from an email. */}
                         <details className="more" open={!!before.notes}>
@@ -2682,7 +2731,7 @@ function App({ visitor }: { visitor?: Session }) {
                             {sections
                               .map(([name, list]): [string, Key[]] => [
                                 name,
-                                list.filter((k) => !quick.includes(k)),
+                                list.filter((k) => !quick.includes(k) && k !== "description"),
                               ])
                               .map(group)}
                           </div>
