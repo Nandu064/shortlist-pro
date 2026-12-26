@@ -4,6 +4,8 @@ import {
   day,
   age,
   demo,
+  scores,
+  stages,
   silent,
   duplicate,
   fresh,
@@ -138,4 +140,31 @@ it("shows the age of an application and suggests follow-ups", () => {
   expect(ids(7)).toEqual(["again", "old", "exact"]);
   expect(ids(25)).toEqual([]);
   expect(ids(3)).toContain("put off");
+});
+it("compares resumes without letting a small sample win", () => {
+  const make = (resume: string, status: string, n: number) =>
+    Array.from({ length: n }, () => ({ ...fresh(), resume, status }));
+  const sent = [
+    ...make("lucky", "Interview", 1),
+    ...make("weak", "Applied", 11),
+    ...make("weak", "Interview", 1),
+    ...make("strong", "Applied", 6),
+    ...make("strong", "Interview", 3),
+    ...make("strong", "Offer", 1),
+    ...make("", "Applied", 2),
+    ...make("deleted", "Offer", 1),
+  ];
+  const resumes = ["unused", "lucky", "weak", "strong"].map((id) => ({
+    id,
+    name: id,
+  }));
+  const at = (j: { status: string }, stage: string) =>
+    stages.indexOf(j.status) >= stages.indexOf(stage);
+  const { rows, none } = scores(sent, resumes, at);
+  expect(rows.map((r) => r.id)).toEqual(["strong", "weak", "lucky", "unused"]);
+  expect(rows[0]).toMatchObject({ sent: 10, interviews: 4, offers: 1, rate: 40, few: false });
+  expect(rows[1].rate).toBe(8);
+  expect(rows[2]).toMatchObject({ rate: 100, few: true });
+  expect(rows[3]).toMatchObject({ sent: 0, rate: 0 });
+  expect(none).toMatchObject({ sent: 3, offers: 1 });
 });

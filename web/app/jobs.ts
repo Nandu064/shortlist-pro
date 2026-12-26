@@ -133,6 +133,39 @@ export function duplicate(j: Job, list: Job[]) {
           role === plain(x.role))),
   );
 }
+// Fewer applications than this say little about a resume.
+export const enough = 10;
+// One row for each resume, best first, with small samples after the rest.
+export function scores(
+  sent: Job[],
+  resumes: { id: string; name: string }[],
+  reached: (j: Job, stage: string) => boolean,
+) {
+  const row = (id: string, name: string, list: Job[]) => {
+    const interviews = list.filter((j) => reached(j, "Interview")).length;
+    return {
+      id,
+      name,
+      sent: list.length,
+      interviews,
+      offers: list.filter((j) => reached(j, "Offer")).length,
+      rate: list.length ? Math.round((100 * interviews) / list.length) : 0,
+      few: list.length < enough,
+    };
+  };
+  const known = resumes.map((r) => r.id);
+  return {
+    rows: resumes
+      .map((r) => row(r.id, r.name, sent.filter((j) => j.resume === r.id)))
+      .sort(
+        (a, b) =>
+          Number(a.few) - Number(b.few) ||
+          (a.few ? 0 : b.rate - a.rate) ||
+          b.sent - a.sent,
+      ),
+    none: row("", "No resume linked", sent.filter((j) => !known.includes(j.resume))),
+  };
+}
 // "company" sorts up and "-company" sorts down. Empty values always go last.
 export function sorted(list: Job[], sort: string) {
   if (!sort) return list;
