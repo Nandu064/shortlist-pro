@@ -554,15 +554,14 @@ function App() {
     slide("");
   }
   function save(a: Job) {
-    change(a.id ? "jobs/" + a.id : "jobs", a.id ? "PUT" : "POST", a);
+    return change(a.id ? "jobs/" + a.id : "jobs", a.id ? "PUT" : "POST", a);
   }
   function saveAndAdd() {
-    run(async () => {
+    return run(async () => {
       await api("jobs", "POST", j);
       const next = fresh();
       edit(next);
       setBefore(next);
-      dialog.current?.querySelector<HTMLElement>("input")?.focus();
     }, j.company + " saved. Add the next one.");
   }
   function add(items: Job[]) {
@@ -1796,29 +1795,39 @@ function App() {
                   onSubmit={(e) => {
                     e.preventDefault();
                     const { submitter } = e.nativeEvent as SubmitEvent;
-                    if (submitter?.id === "another") saveAndAdd();
-                    else save(j);
+                    const at = document.activeElement as HTMLElement;
+                    const another = submitter?.id === "another";
+                    // The form is locked while saving, which drops the cursor.
+                    (another ? saveAndAdd() : save(j)).then(() =>
+                      setTimeout(() => {
+                        const first = dialog.current?.querySelector("input");
+                        (another && !first?.value ? first : at)?.focus();
+                      }),
+                    );
                   }}
                 >
-                  {j.id ? (
-                    sections.map(group)
-                  ) : (
-                    <>
-                      <div className="fields">{quick.map(field)}</div>
-                      {/* Ready when a job starts with notes, such as one from an email. */}
-                      <details className="more" open={!!before.notes}>
-                        <summary>More details</summary>
-                        <div className="stack">
-                          {sections
-                            .map(([name, list]): [string, Key[]] => [
-                              name,
-                              list.filter((k) => !quick.includes(k)),
-                            ])
-                            .map(group)}
-                        </div>
-                      </details>
-                    </>
-                  )}
+                  {/* Locked while saving, so nothing typed meanwhile is lost. */}
+                  <fieldset className="stack" disabled={busy}>
+                    {j.id ? (
+                      sections.map(group)
+                    ) : (
+                      <>
+                        <div className="fields">{quick.map(field)}</div>
+                        {/* Ready when a job starts with notes, such as one from an email. */}
+                        <details className="more" open={!!before.notes}>
+                          <summary>More details</summary>
+                          <div className="stack">
+                            {sections
+                              .map(([name, list]): [string, Key[]] => [
+                                name,
+                                list.filter((k) => !quick.includes(k)),
+                              ])
+                              .map(group)}
+                          </div>
+                        </details>
+                      </>
+                    )}
+                  </fieldset>
                   <div className="row savebar">
                     <div className="tools">
                       <B disabled={busy}>Save application</B>
