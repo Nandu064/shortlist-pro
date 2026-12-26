@@ -122,3 +122,12 @@ test("new workspace and spreadsheet import", async ({ page }) => {
   await expect(resumes).toContainText("No resume linked");
   await expect(page.getByText("Response rate by source")).toBeVisible();
 });
+test("the front page explains itself without scripts", async ({ request }) => {
+  const home = await (await request.get("http://localhost:3000/")).text();
+  expect(home).toContain("Keep track of every job application");
+  expect(home).toContain("Common questions");
+  // Only a copy on a public https address may be listed.
+  expect(home).toContain('content="noindex, nofollow"');
+  expect((await request.get("http://localhost:3000/robots.txt")).ok()).toBe(true);
+  expect((await request.get("http://localhost:3000/sitemap.xml")).ok()).toBe(true);
+});

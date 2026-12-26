@@ -47,6 +47,9 @@ services:
   web:
     build: ./web
     environment:
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      SEARCH_INDEX: ${SEARCH_INDEX:-}
+      GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
       SITE_OPERATOR: ${SITE_OPERATOR:-}
       SITE_CONTACT: ${SITE_CONTACT:-}
     ports: ["127.0.0.1:3000:3000"]

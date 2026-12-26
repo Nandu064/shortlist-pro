@@ -1,5 +1,6 @@
 export default {
   devIndicators: false,
+  poweredByHeader: false,
   async rewrites() {
     return [
       {

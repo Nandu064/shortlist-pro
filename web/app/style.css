@@ -880,6 +880,137 @@ legend {
     transparent 75%
   );
 }
+.welcome {
+  min-height: 100dvh;
+  padding: clamp(24px, 5vw, 64px) 5% 48px;
+  background: radial-gradient(ellipse at top left, var(--soft), transparent 75%)
+    top / 100% 900px no-repeat;
+}
+.hero,
+.about {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 430px);
+  align-items: center;
+  gap: clamp(28px, 6vw, 80px);
+}
+.hero form {
+  padding: 32px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 34px;
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+.brand img {
+  width: 38px;
+  height: 38px;
+}
+.intro h1 {
+  font-size: clamp(32px, 5vw, 54px);
+  line-height: 1.06;
+  letter-spacing: -2px;
+  text-wrap: balance;
+}
+.intro > p:not(.brand) {
+  margin: 20px 0;
+  max-width: 520px;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1.55;
+}
+.intro li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+  font-size: 16px;
+}
+.intro li svg {
+  color: var(--green);
+}
+.about section {
+  margin-top: clamp(52px, 8vw, 88px);
+}
+.about h2 {
+  margin-bottom: 22px;
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: -1px;
+}
+.about p {
+  color: var(--muted);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+.about h3 {
+  margin: 12px 0 5px;
+  font-size: 17px;
+}
+.about .shot {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 24px 70px #14241b1c;
+}
+.features,
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 16px;
+}
+.features svg {
+  width: 26px;
+  height: 26px;
+  color: var(--green);
+}
+.steps {
+  counter-reset: step;
+}
+.steps li::before {
+  counter-increment: step;
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--green);
+  font-weight: 700;
+}
+.about details {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+.about summary {
+  font-size: 16px;
+  font-weight: 600;
+}
+.about details p {
+  margin-top: 8px;
+  max-width: 720px;
+}
+.about footer {
+  margin-top: 48px;
+}
+@media (max-width: 899px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 560px;
+  }
+  .brand {
+    margin-bottom: 20px;
+  }
+}
 .login form {
   width: min(440px, 92vw);
   padding: 34px;

@@ -8,8 +8,9 @@
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
-		X-Robots-Tag "noindex, nofollow"
 	}
+	# The pages themselves say whether search engines may list them.
+	header /api/* X-Robots-Tag "noindex, nofollow"
 	reverse_proxy web:3000 {
 		header_up X-Real-IP {remote_host}
 	}
