@@ -54,7 +54,7 @@ docker compose up -d --build --wait
 
 Open <http://localhost:3000> and create an account. There is no password recovery, so keep your password somewhere safe.
 
-Then click **Import Excel** to bring in an existing tracker, or **Add application** to start fresh.
+Then click **Import Excel** on the Overview or Applications page to bring in an existing tracker, or **Add application** to start fresh.
 
 | Task | Command |
 | --- | --- |
