@@ -480,7 +480,11 @@ def data(s: Session = DB):
         k: [a.out() for a in records(s, k)] for k in ("job", "resume", "inbox", "event")
     } | {
         k: next((a.data["value"] for a in records(s, k)), default)
-        for k, default in (("goal", 10), ("wait", 7), ("views", []))
+        for k, default in (("goal", 10), ("wait", 7))
+    } | {
+        "views": sorted(
+            (a.out() for a in records(s, "view")), key=lambda v: v["name"].lower()
+        )
     }
 
 
@@ -513,11 +517,37 @@ class View(BaseModel):
 
 
 @app.put("/api/views")
-def views(items: list[View], s: Session = DB):
-    """The saved filters of the Applications page, in the order shown."""
-    check(len(items) <= 20, "You can save up to 20 filters. Delete one first.")
-    check(len({v.name for v in items}) == len(items), "Each name can be used once")
-    keep(s, "views", [v.model_dump() for v in items])
+def save_view(v: View, replace: bool = False, s: Session = DB):
+    """Save one filter of the Applications page. Others stay as they are."""
+    user, name = s.info["user"], v.name.strip()
+    check(name, "Enter a name")
+    # The name decides the ID, so two devices cannot save the same name twice.
+    id = "view-" + hashlib.sha256(f"{user} {name.lower()}".encode()).hexdigest()
+    taken = "You already have a filter with this name"
+    known = s.get(Record, id)
+    check(replace or not known, taken, 409)
+    check(
+        known or len(records(s, "view")) < 20,
+        "You can save up to 20 filters. Delete one first.",
+    )
+    value = v.model_dump() | {"name": name}
+    if known:
+        known.data = value
+    else:
+        s.add(Record(id=id, owner=user, kind="view", data=value))
+    try:
+        s.commit()
+    except sa.exc.IntegrityError:
+        check(False, taken, 409)
+
+
+@app.delete("/api/views/{id}")
+def delete_view(id: str, s: Session = DB):
+    # Another device may have deleted it already.
+    for a in records(s, "view"):
+        if a.id == id:
+            s.delete(a)
+    s.commit()
 
 
 STAGES = [

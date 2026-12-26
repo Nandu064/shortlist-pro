@@ -90,6 +90,7 @@ import {
 import Importer, { download } from "./importer";
 type Resume = { id: string; name: string; version: number; updated: number };
 type View = {
+  id: string;
   name: string;
   q: string;
   stage: string;
@@ -370,6 +371,8 @@ function App() {
       await qc.invalidateQueries();
     } catch (e) {
       say((e as Error).message);
+      // Another device may have changed something, so show what is saved.
+      qc.invalidateQueries();
     } finally {
       wait(false);
     }
@@ -591,7 +594,7 @@ function App() {
         (k) => v[k] === current[k],
       ),
     );
-  function use(v: Omit<View, "name">) {
+  function use(v: Omit<View, "id" | "name">) {
     search(v.q);
     filter(v.stage);
     setSource(v.source);
@@ -1701,9 +1704,9 @@ function App() {
                         disabled={busy}
                         onClick={() =>
                           change(
-                            "views",
-                            "PUT",
-                            views.filter((x) => x !== v),
+                            "views/" + v.id,
+                            "DELETE",
+                            undefined,
                             v.name + " deleted",
                           )
                         }
@@ -2383,17 +2386,18 @@ function App() {
                   const value = new FormData(e.currentTarget).get("name");
                   const name = String(value).trim();
                   if (!name) return say("Enter a name");
-                  const same = (v: View) =>
-                    v.name.toLowerCase() === name.toLowerCase();
+                  const known = views.some(
+                    (v) => v.name.toLowerCase() === name.toLowerCase(),
+                  );
                   if (
-                    views.some(same) &&
+                    known &&
                     !confirm("Replace the filter called " + name + "?")
                   )
                     return;
                   change(
-                    "views",
+                    "views" + (known ? "?replace=true" : ""),
                     "PUT",
-                    [...views.filter((v) => !same(v)), { name, ...current }],
+                    { name, ...current },
                     name + " saved",
                   );
                 }}

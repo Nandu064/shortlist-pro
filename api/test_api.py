@@ -301,18 +301,30 @@ def test_several_jobs_change_together(client):
 def test_saved_filters(client):
     view = {"name": "Mine", "q": "react", "stage": "Applied", "source": "",
             "focus": "", "sort": "-applied"}
-    assert client.put("/api/views", json=[view]).is_success
-    assert client.get("/api/data").json()["views"] == [view]
-    assert client.put("/api/views", json=[view, view]).status_code == 400
-    assert client.put("/api/views", json=[{**view, "name": ""}]).status_code == 422
-    many = [{"name": str(i)} for i in range(21)]
-    assert client.put("/api/views", json=many).status_code == 400
+    put = lambda v, q="": client.put("/api/views" + q, json=v).status_code
+    saved = lambda c=client: c.get("/api/data").json()["views"]
+    assert put(view) == 200
+    assert view.items() <= saved()[0].items()
+    # A second device that has not seen "Mine" adds its own and keeps both.
+    assert put({"name": "Other"}) == 200
+    assert [v["name"] for v in saved()] == ["Mine", "Other"]
+    # The same name is only replaced when asked to.
+    assert put({"name": " mine ", "q": "vue"}) == 409
+    assert saved()[0]["q"] == "react"
+    assert put({"name": "mine", "q": "vue"}, "?replace=true") == 200
+    assert [v["q"] for v in saved()] == ["vue", ""]
+    assert put({"name": ""}) == 422 and put({"name": " "}) == 400
     with TestClient(main.app, headers={"x-shortlist": "1"}) as other:
         assert join(other, "other@example.com").is_success
-        assert other.get("/api/data").json()["views"] == []
-    assert client.get("/api/data").json()["views"] == [view]
-    assert client.put("/api/views", json=[]).is_success
-    assert client.get("/api/data").json()["views"] == []
+        assert saved(other) == []
+        assert other.delete("/api/views/" + saved()[0]["id"]).is_success
+        assert other.put("/api/views", json=view).is_success
+    assert len(saved()) == 2
+    gone = "/api/views/" + saved()[0]["id"]
+    assert client.delete(gone).is_success and client.delete(gone).is_success
+    assert [v["name"] for v in saved()] == ["Other"]
+    assert [put({"name": str(i)}) for i in range(20)] == [200] * 19 + [400]
+    assert put({"name": "Other", "q": "x"}, "?replace=true") == 200
 
 
 def test_undo(client):
