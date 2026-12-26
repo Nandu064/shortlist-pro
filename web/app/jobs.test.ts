@@ -116,6 +116,7 @@ it("closes a job with an outcome and clears it when the job reopens", () => {
 it("imports known outcomes and keeps other words in notes", () => {
   const read = (s: string) => from([], ["A", s], { company: 0, outcome: 1 });
   expect(read("no reply").outcome).toBe("No reply");
+  expect(read("Not set")).toMatchObject({ outcome: "Not set", notes: "" });
   expect([read("Hold").outcome, read("Hold").notes]).toEqual(["", "How it ended: Hold"]);
 });
 it("ignores extra spaces and capitals when searching", () => {

@@ -12,7 +12,7 @@ export async function download(
     wb,
     X.utils.aoa_to_sheet([
       Object.values(labels),
-      ...jobs.map((j) => keys.map((k) => (k === "outcome" ? ending(j) : j[k]))),
+      ...jobs.map((j) => keys.map((k) => (k === "outcome" ? ending(j) || j[k] : j[k]))),
     ]),
     "Application Tracker",
   );

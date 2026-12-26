@@ -470,7 +470,7 @@ export function convert(
     j.priority;
   // Only known outcomes fit the field. Other words stay in Notes.
   if (j.outcome) {
-    const known = Object.keys(outcomes).find((x) => normal(x) === normal(j.outcome));
+    const known = [...Object.keys(outcomes), "Not set"].find((x) => normal(x) === normal(j.outcome));
     if (!known) extra.push(labels.outcome + ": " + j.outcome);
     j.outcome = known || "";
   }
