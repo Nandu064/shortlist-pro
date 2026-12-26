@@ -1,0 +1,103 @@
+import { it, expect } from "vitest";
+import { fresh, Job } from "./jobs";
+import { compare, evenly, extra, fit, money, skills, sponsored, Terms, verdict, yearly } from "./compare";
+const range = (s: string) => {
+  const p = yearly(s);
+  return p && [p.low, p.high];
+};
+it("turns pay into dollars a year", () => {
+  for (const [text, low, high] of [
+    ["$120,000", 120000, 120000],
+    ["$120k", 120000, 120000],
+    ["120-150k", 120000, 150000],
+    ["$120,000 - $150,000 per year", 120000, 150000],
+    ["$60/hr", 124800, 124800],
+    ["$55 - $65 per hour", 114400, 135200],
+    ["$55/hr - $65/hr", 114400, 135200],
+    ["W2 $60 hourly", 124800, 124800],
+    ["Hourly: $50", 104000, 104000],
+    ["$10,000 a month", 120000, 120000],
+    ["$130,000 plus $5,000 per month housing", 130000, 130000],
+    ["$120,000 + 10% bonus", 120000, 120000],
+    ["95000", 95000, 95000],
+  ] as const)
+    expect([text, range(text)]).toEqual([text, [low, high]]);
+});
+it("does not guess pay that is unclear", () => {
+  for (const text of ["", "$55", "Competitive", "€60,000", "12 LPA", "CAD 90,000", "C$90,000"])
+    expect([text, yearly(text)]).toEqual([text, null]);
+});
+it("counts bonus and stock for one year", () => {
+  expect(extra("", 1)).toBe(0);
+  expect(extra("$5,000", 100000)).toBe(5000);
+  expect(extra("10%", 100000)).toBe(10000);
+  expect(extra("10-15%", 100000)).toBe(12500);
+  expect(extra("$40,000 over 4 years", 100000)).toBe(10000);
+  expect(extra("$1k per quarter", 100000)).toBe(4000);
+  expect(extra("500 RSUs", 100000)).toBe(null);
+  expect(extra("Discretionary", 100000)).toBe(null);
+});
+const job = (company: string, more: Partial<Job> = {}, terms: Terms = {}): Job => ({
+  ...fresh(),
+  id: company,
+  company,
+  ...more,
+  terms,
+});
+it("uses the offered pay before the posted pay", () => {
+  expect(money(job("A", { salary: "$100k" }))).toMatchObject({ total: 100000, posted: true });
+  expect(money(job("A", { salary: "$100k" }, { pay: "$110k", bonus: "10%" }))).toMatchObject({
+    total: 121000,
+    posted: false,
+  });
+});
+it("reads skills without mixing up similar words", () => {
+  expect(skills("Java and JavaScript, React.js, C++ / C#, ASP.NET")).toEqual(
+    expect.arrayContaining(["Java", "JavaScript", "React", "C++", "C#", ".NET"]),
+  );
+  expect(skills("JavaScript")).toEqual(["JavaScript"]);
+  expect(skills("You react fast, excel in teams, go to market, and rest. Excel at details. GitHub")).toEqual(["GitHub"]);
+  expect(skills("Python, Go, and Microsoft Excel")).toEqual(["Go", "Excel", "Python"]);
+});
+const post = "We need React, TypeScript, SQL and AWS.";
+it("matches skills only when both sides say enough", () => {
+  const j = job("A", { description: post });
+  expect(fit(j, "React, PostgreSQL")).toEqual({ has: ["React", "SQL"], lacks: ["TypeScript", "AWS"] });
+  expect(fit(j, "")).toBe(null);
+  expect(fit(job("A", { description: "We need React." }), "React")).toBe(null);
+});
+it("reads sponsorship only when it is clear", () => {
+  expect(["Yes", "Sponsorship available", "H1B"].map(sponsored)).toEqual([true, true, true]);
+  expect(["No", "No sponsorship", "Doesn’t sponsor", "Not available"].map(sponsored)).toEqual(
+    [false, false, false, false],
+  );
+  expect(["", "Not sure", "Yes?", "May sponsor", "Sponsorship required"].map(sponsored)).toEqual(
+    [null, null, null, null, null],
+  );
+});
+it("scores what is known and says why one is ahead", () => {
+  const a = job("Fernway", { description: post, visa: "Yes" }, { pay: "$120k" }),
+    b = job("Oakline", { description: post + " Docker, Kafka.", visa: "No" }, { pay: "$128k" });
+  const rows = compare([a, b], "React TypeScript SQL AWS", evenly);
+  expect(rows.map((r) => [r.score, r.known.length, r.asked])).toEqual([[98, 3, 5], [56, 3, 5]]);
+  const v = verdict(rows);
+  expect(v.title).toBe("Fernway is ahead of Oakline");
+  expect(v.reasons).toEqual([
+    "Fernway pays $8,000 less a year",
+    "Fernway matches more of your skills (4 of 4, against 4 of 6)",
+    "Only Fernway offers sponsorship",
+  ]);
+  expect(v.missing).toEqual([]);
+  // Only pay matters now, so one fact is not a score.
+  const only = { ...evenly, skills: 0, visa: 0, place: 0, growth: 0 };
+  expect(compare([a, b], "", only).map((r) => r.score)).toEqual([null, null]);
+});
+it("does not name a winner when the jobs are scored on different things", () => {
+  const a = job("Fernway", { visa: "Yes" }, { pay: "$120k" }),
+    b = job("Oakline", { visa: "" }, { pay: "$100k", growth: "5" });
+  const v = verdict(compare([a, b], "", evenly));
+  expect(v.title).toBe("Not a fair comparison yet");
+  expect(v.missing).toEqual(["room to grow for Fernway", "sponsorship for Oakline"]);
+  expect(verdict(compare([a], "", evenly)).title).toBe("Too little is known to compare yet");
+  expect(verdict(compare([], "", evenly)).missing).toEqual([]);
+});

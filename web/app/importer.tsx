@@ -38,6 +38,24 @@ export async function download(
       ]),
       "Interviews",
     );
+  const offers = jobs
+    .filter((j) => Object.values(j.terms || {}).some(Boolean))
+    .map((j) => [
+      j.company,
+      j.role,
+      ...(["pay", "bonus", "stock", "off", "office", "benefits", "reply", "place", "growth"] as const).map(
+        (k) => j.terms![k] || "",
+      ),
+    ]);
+  if (offers.length)
+    X.utils.book_append_sheet(
+      wb,
+      X.utils.aoa_to_sheet([
+        ["Company", "Role", "Offered pay", "Bonus", "Stock", "Paid time off", "Office days a week", "Benefits", "Reply by", "Location rating (1 to 5)", "Growth rating (1 to 5)"],
+        ...offers,
+      ]),
+      "Offers",
+    );
   if (contacts.length)
     X.utils.book_append_sheet(
       wb,

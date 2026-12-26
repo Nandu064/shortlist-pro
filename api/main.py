@@ -36,7 +36,7 @@ class Record(Base):
     def out(self):
         # Jobs saved by an older version may lack newer fields.
         blank = (
-            {**dict.fromkeys(Job.model_fields, ""), "rounds": []}
+            {**dict.fromkeys(Job.model_fields, ""), "rounds": [], "terms": {}}
             if self.kind == "job"
             else {}
         )
@@ -637,6 +637,20 @@ class Round(BaseModel):
     done: bool = False
 
 
+class Terms(BaseModel):
+    """What an offer says beyond the usual fields, and how the person rates it."""
+
+    pay: str = Field("", max_length=200)
+    bonus: str = Field("", max_length=200)
+    stock: str = Field("", max_length=200)
+    off: str = Field("", max_length=200)
+    office: str = Field("", pattern="^[0-7]?$")
+    benefits: str = Field("", max_length=2000)
+    reply: str = ""  # the last day to answer
+    place: str = Field("", pattern="^[1-5]?$")
+    growth: str = Field("", pattern="^[1-5]?$")
+
+
 def day(value):
     try:
         return date.fromisoformat(value).isoformat() if value else ""
@@ -677,6 +691,7 @@ class Job(BaseModel):
     outcome: str = ""  # how a closed job ended
     reason: str = ""
     rounds: list[Round] = Field([], max_length=20)
+    terms: Terms = Terms()
 
     def clean(self):
         d = self.model_dump()
@@ -688,6 +703,8 @@ class Job(BaseModel):
         d["rounds"] = [r for r in d["rounds"] if any(r.values())]
         for r in d["rounds"]:
             r["date"] = day(r["date"])
+        d["terms"]["reply"] = day(d["terms"]["reply"])
+        d["terms"] = {k: v for k, v in d["terms"].items() if v}
         check(
             not self.url or self.url.startswith(("http://", "https://")),
             "Use a complete http or https job link",
@@ -950,6 +967,12 @@ def download(id: str, s: Session = DB):
             + urllib.parse.quote(a.data["name"])
         },
     )
+
+
+@app.get("/api/resumes/{id}/text")
+def resume_text(id: str, s: Session = DB):
+    """The words of a resume, to compare its skills with a job on the device."""
+    return {"text": get(s, id, "resume").data["text"]}
 
 
 @app.delete("/api/resumes/{id}")

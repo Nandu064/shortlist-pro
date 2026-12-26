@@ -70,6 +70,8 @@ def test_upload(client):
         ).json()
         assert r["version"] == i and "text" not in r
     assert client.get("/api/resumes/" + r["id"]).content == b"Vue and React"
+    text = client.get("/api/resumes/" + r["id"] + "/text").json()
+    assert text == {"text": "Vue and React"}
 
 
 def test_integrations_off(client, monkeypatch):
@@ -290,6 +292,25 @@ def test_outcome(client):
     assert client.get("/api/data").json()["job"][0]["outcome"] == "Declined"
 
 
+def test_offer_terms(client):
+    body = {"company": "A", "status": "Offer", "terms": {"pay": "$60/hr", "bonus": ""}}
+    j = client.post("/api/jobs", json=body).json()
+    assert j["terms"] == {"pay": "$60/hr"}
+    path = "/api/jobs/" + j["id"]
+    for bad in ({"reply": "soon"}, {"growth": "6"}, {"office": "many"}):
+        assert client.put(path, json={**j, "terms": bad}).status_code == 422
+    # A job saved before this field existed gains no history from a plain save.
+    with main.Session(main.engine) as s:
+        a = s.get(main.Record, j["id"])
+        s.info["user"] = a.owner
+        a.data = {k: v for k, v in a.data.items() if k != "terms"}
+        s.commit()
+    d = client.get("/api/data").json()
+    assert [x["terms"] for x in d["job"]] == [{}]
+    assert client.put(path, json=d["job"][0]).is_success
+    assert len(client.get("/api/data").json()["event"]) == len(d["event"])
+
+
 def test_contacts_follow_the_recruiter_name(client):
     add = lambda **x: client.post("/api/jobs", json={"company": "A", **x}).json()
     a = add(recruiter="Sam  Lee <sam@example.com>")
@@ -497,6 +518,7 @@ def test_accounts_cannot_reach_each_other(client, monkeypatch):
             other.put(job, json={"company": "Taken"}),
             other.delete(job),
             other.get(resume),
+            other.get(resume + "/text"),
             other.delete(resume),
             other.post("/api/assist/" + mine["id"] + "/prep"),
             other.post("/api/calendar/" + mine["id"]),
