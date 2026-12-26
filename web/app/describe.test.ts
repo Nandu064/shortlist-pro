@@ -54,6 +54,31 @@ it("keeps other offers apart from pay and sponsorship", () => {
   );
   expect(describe("Manage budgets from $5,000 to $10,000.")).toEqual({});
 });
+it("reads the answer to a sponsorship label", () => {
+  const visa = (text: string) => describe(text).visa;
+  for (const text of [
+    "Visa sponsorship available: No",
+    "Visa sponsorship offered: No",
+    "Visa sponsorship available? No.",
+    "Sponsorship: Not available",
+    "Sponsorship - None",
+    "Visa sponsorship available\nNo",
+  ])
+    expect(visa(text)).toBe("No sponsorship");
+  for (const text of [
+    "Visa sponsorship available: Yes",
+    "Sponsorship: Available",
+    "Visa sponsorship is offered? Yes",
+    "Visa sponsorship is available\nNorthwind is hiring",
+  ])
+    expect(visa(text)).toBe("Sponsorship available");
+  for (const text of [
+    "Visa sponsorship available: depends on the role",
+    "Do you require sponsorship? Yes",
+    "Will you need visa sponsorship? No",
+  ])
+    expect(visa(text)).toBeUndefined();
+});
 it("does not guess", () => {
   for (const text of [
     "",

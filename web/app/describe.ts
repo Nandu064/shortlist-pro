@@ -42,10 +42,22 @@ function pay(text: string) {
 }
 // Each part of a sentence is read alone, so "no relocation, but sponsorship is
 // available" is not mistaken for a refusal. Mixed answers are left out.
+// A label such as "Sponsorship available: No" is read by its answer.
+const label =
+  /\bsponsorship(?: ?(?:[:–-]|\n(?=(?:yes|no)\b))| (?:is )?(?:available|offered|provided) ?(?:[:?–-]|\n(?=(?:yes|no)\b)))\s*([a-z/]*)/gi;
 function sponsors(text: string) {
-  const parts = text.split(clause),
-    no = parts.some((x) => noVisa.test(x)),
-    yes = parts.some((x) => !noVisa.test(x) && visa.test(x));
+  const answers: string[] = [];
+  const rest = text.replace(label, (_, answer) => {
+    answers.push(answer.toLowerCase());
+    return "\n";
+  });
+  const parts = rest.split(clause),
+    no =
+      answers.some((x) => /^(?:no|none|not|n\/a|unavailable)$/.test(x)) ||
+      parts.some((x) => noVisa.test(x)),
+    yes =
+      answers.some((x) => /^(?:yes|available|offered|provided)$/.test(x)) ||
+      parts.some((x) => !noVisa.test(x) && visa.test(x));
   return no === yes ? "" : no ? "No sponsorship" : "Sponsorship available";
 }
 const noVisa =
