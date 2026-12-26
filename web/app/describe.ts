@@ -42,12 +42,18 @@ function pay(text: string) {
 }
 // Each part of a sentence is read alone, so "no relocation, but sponsorship is
 // available" is not mistaken for a refusal. Mixed answers are left out.
+const negative = /\b(?:no|not|never|without|cannot|unable|neither|nor)\b|n't\b/i;
+const statement = /[.;:!?]\s|\n|\s(?:and|but|however|though|although)\s/i;
 const unsure =
   /\b(?:may|might|could|would|if|unless|guarantee\w*|possibl[ey]|potential\w*|depend\w*|consider\w*|case|sometimes|usually|typically|generally|limited|certain|some|select|undecided|yet)\b/i;
 // A label such as "Sponsorship available: No" is read by its answer.
 const label =
   /\bsponsorship(?: ?(?:[:–-]|\n(?=(?:yes|no)\b))| (?:is )?(?:available|offered|provided) ?(?:[:?–-]|\n(?=(?:yes|no)\b)))\s*([^.,;!(\n]*)/gi;
-function sponsors(text: string) {
+function sponsors(pasted: string) {
+  // A sentence can be wrapped over two lines, and don’t is often typed like this.
+  const text = pasted
+    .replace(/[’‘ʼ]/g, "'")
+    .replace(/([^\s.!?:;]) *\r?\n *(?=[a-z])(?!(?:yes|no)\b)/g, "$1 ");
   const answers: string[] = [];
   const rest = text.replace(label, (_, answer: string, at: number) => {
     // "Do you require sponsorship: Yes" is about the applicant.
@@ -56,13 +62,15 @@ function sponsors(text: string) {
       answers.push(answer.trim().toLowerCase());
     return "\n";
   });
-  const parts = rest.split(clause).filter((x) => !unsure.test(x)),
+  const sure = (end: RegExp) => rest.split(end).filter((x) => !unsure.test(x));
+  const parts = sure(clause),
     no =
       answers.some((x) => /^(?:no|none|n\/a|unavailable|not (?:available|offered|provided|possible))$/.test(x)) ||
       parts.some((x) => noVisa.test(x)),
     yes =
       answers.some((x) => /^(?:yes|available|offered|provided)$/.test(x)) ||
-      parts.some((x) => !noVisa.test(x) && visa.test(x));
+      // Commas stay here, so "we do not, at this time, offer" is never a yes.
+      sure(statement).some((x) => !negative.test(x) && visa.test(x));
   return no === yes ? "" : no ? "No sponsorship" : "Sponsorship available";
 }
 const noVisa =
