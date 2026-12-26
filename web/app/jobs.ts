@@ -207,6 +207,59 @@ export function scores(
     none: row("", "No resume linked", sent.filter((j) => !known.includes(j.resume))),
   };
 }
+export type Event = { job: string; label: string; updated: number };
+// The furthest stage a job is known to have reached, now or in its history.
+export const furthest = (j: Job, events: Event[]) =>
+  stages
+    .slice(2, 6)
+    .reverse()
+    .find(
+      (s) =>
+        j.status === s ||
+        events.some((e) => e.job === j.id && e.label.endsWith(" " + s)),
+    ) || "Applied";
+// A reply is a screening call, an interview or an offer.
+export const replied = (j: Job, events: Event[]) =>
+  furthest(j, events) !== "Applied";
+// Days from applying to the first reply, where both dates are known.
+export function waits(list: Job[], events: Event[]) {
+  return list
+    .flatMap((j) => {
+      // A job added or reopened after a reply has no known first date.
+      const first = events
+        .filter(
+          (e) => e.job === j.id && /Screening|Interview|Offer/.test(e.label),
+        )
+        .sort((a, b) => a.updated - b.updated)[0];
+      if (
+        !j.applied ||
+        !/^(Saved|Ready to Submit|Applied) → /.test(first?.label || "")
+      )
+        return [];
+      const days =
+        since(j.applied) - since(iso(new Date(first.updated * 1000)));
+      return days < 0 ? [] : [days];
+    })
+    .sort((a, b) => a - b);
+}
+export const middle = (n: number[]) =>
+  n.length % 2
+    ? n[(n.length - 1) / 2]
+    : Math.round((n[n.length / 2 - 1] + n[n.length / 2]) / 2);
+export const percent = (part: number, all: number) =>
+  all ? Math.round((100 * part) / all) + "%" : "–";
+// Replies for each value of a field, such as source, most used first.
+export function replies(list: Job[], key: Key, events: Event[]) {
+  const groups = new Map<string, { name: string; all: number; got: number }>();
+  for (const j of list) {
+    const id = plain(j[key]),
+      g = groups.get(id) || { name: j[key].trim(), all: 0, got: 0 };
+    g.all++;
+    if (replied(j, events)) g.got++;
+    groups.set(id, g);
+  }
+  return [...groups.values()].sort((a, b) => b.all - a.all || b.got - a.got);
+}
 // "company" sorts up and "-company" sorts down. Empty values always go last.
 export function sorted(list: Job[], sort: string) {
   if (!sort) return list;

@@ -5,6 +5,10 @@ import {
   age,
   demo,
   scores,
+  furthest,
+  waits,
+  middle,
+  replies,
   attention,
   sunday,
   toSubmit,
@@ -198,4 +202,54 @@ it("finds what needs attention", () => {
   expect(toSubmit(list).map((j) => j.id)).toEqual(["ready", "high", "low", "any"]);
   expect(new Date(sunday() + "T12:00").getDay()).toBe(0);
   expect(sunday() >= day()).toBe(true);
+});
+it("reads replies from the history", () => {
+  const at = (n: number) => new Date(day(n) + "T12:00").getTime() / 1000;
+  const make = (id: string, more = {}) => ({
+    ...fresh(),
+    id,
+    applied: day(-20),
+    ...more,
+  });
+  const list = [
+    make("fast", { status: "Interview", source: "LinkedIn" }),
+    make("rejected", { status: "Closed", source: " linkedin" }),
+    make("ghosted", { status: "Closed", source: "LinkedIn" }),
+    make("imported", { status: "Offer", source: "Referral" }),
+    make("waiting"),
+  ];
+  const events = [
+    { job: "fast", label: "Created · Applied", updated: at(-20) },
+    { job: "fast", label: "Screening → Interview", updated: at(-10) },
+    { job: "fast", label: "Applied → Screening", updated: at(-16) },
+    { job: "rejected", label: "Applied → Screening", updated: at(-10) },
+    { job: "rejected", label: "Screening → Closed", updated: at(-5) },
+    { job: "ghosted", label: "Applied → Closed", updated: at(-1) },
+    { job: "imported", label: "Created · Offer", updated: at(0) },
+  ];
+  expect(list.map((j) => furthest(j, events))).toEqual([
+    "Interview",
+    "Screening",
+    "Applied",
+    "Offer",
+    "Applied",
+  ]);
+  expect(waits(list, events)).toEqual([4, 10]);
+  // The first reply came before these jobs were added, or before the reopening.
+  const late = [make("added", { status: "Interview" }), make("reopened")];
+  expect(
+    waits(late, [
+      { job: "added", label: "Created · Screening", updated: at(-10) },
+      { job: "added", label: "Screening → Interview", updated: at(0) },
+      { job: "reopened", label: "Created · Closed", updated: at(-9) },
+      { job: "reopened", label: "Closed → Interview", updated: at(0) },
+    ]),
+  ).toEqual([]);
+  expect(middle([4, 10])).toBe(7);
+  expect(middle([1, 3, 50])).toBe(3);
+  expect(replies(list, "source", events)).toEqual([
+    { name: "LinkedIn", all: 3, got: 2 },
+    { name: "Referral", all: 1, got: 1 },
+    { name: "", all: 1, got: 0 },
+  ]);
 });

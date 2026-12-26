@@ -443,6 +443,23 @@ small {
 .scores .few small {
   color: var(--muted);
 }
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 20px;
+}
+.figure {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.figure b {
+  color: var(--ink);
+}
+.big {
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
 .need {
   display: flex;
   align-items: center;
