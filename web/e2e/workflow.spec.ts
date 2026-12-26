@@ -83,7 +83,9 @@ test("new workspace and spreadsheet import", async ({ page }) => {
   await page.getByLabel("Select Quick One").check();
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(page.locator("tbody tr")).toHaveCount(1);
-  await expect(page.locator("tbody")).toContainText("Quick Two");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(2);
+  await expect(page.locator("tbody")).toContainText("Interview");
   // Analytics compares resumes, and marks one with few applications.
   await page.getByRole("button", { name: "Resumes", exact: true }).click();
   await page.locator("input[type=file]").setInputFiles({
