@@ -25,11 +25,15 @@ const joins = /[\d$,;()+]|\b(?:plus|and|with|includ\w+|excluding)\b/i;
 // "Paid monthly" can mean each month's amount, or a yearly amount in parts.
 const payout =
   /,? ?\b(?:paid|payable)(?: out)? (?:bi-?|semi-?)?(?:daily|weekly|monthly|quarterly)\b/gi;
+// ".5k" is easy to misread.
+const loosePoint = /(?:^|[^\d])\.\d/;
+const partTime = /\bpart[ -]?time\b|(?<![\d.])(?!40\b)\d+(?:\.\d+)?\+?[ -]?(?:hours?|hrs?)\b/i;
 export type Pay = { low: number; high: number; hourly: boolean };
 // Pay as dollars a year for full-time work. Null when the text does not say enough.
 export function yearly(written: string): Pay | null {
   const text = written.replace(payout, "");
-  if (foreign.test(text) || twice.test(text)) return null;
+  if (foreign.test(text) || twice.test(text) || loosePoint.test(text) || partTime.test(text))
+    return null;
   const all = [...text.matchAll(/(\$ ?)?(?<![\w.])(\d[\d,]*(?:\.\d+)?)(?: ?(k)\b)?/gi)];
   const at = Math.max(0, all.findIndex((m) => m[1])),
     first = all[at],
@@ -68,6 +72,9 @@ export function extra(written: string, pay: number): number | null {
     .replace(/\b(one|two|three|four|five|six)(?=[ -]?(?:years?|yrs?)\b)/gi, (w) =>
       String(words.indexOf(w.toLowerCase()) + 1),
     )
+    .replace(/ ?\/ ?(?:mo|month)\b/gi, " per month")
+    .replace(/ ?\/ ?(?:qtr|quarter)\b/gi, " per quarter")
+    .replace(/ ?\/ ?(?:yr|year)\b/gi, " per year")
     // "48 months" is 4 years.
     .replace(/\b(\d+)[ -]?(?:months?|mos?)\b/gi, (_, n) => +n / 12 + " years")
     // How often stock vests does not change its total.
@@ -75,7 +82,7 @@ export function extra(written: string, pay: number): number | null {
     .replace(/\b(vest\w*) (?:monthly|quarterly|annually|yearly|(?:each|every|per) (?:month|quarter|year))\b/gi, "$1");
   if (!text.trim()) return 0;
   if (/^(?:no|none|n\/a|0)$/i.test(text.trim())) return 0;
-  if (foreign.test(text) || twice.test(text)) return null;
+  if (foreign.test(text) || twice.test(text) || loosePoint.test(text)) return null;
   // "10% a year, paid quarterly" is still 10% a year.
   const often = /\b(?:per|a|each) year\b|\bannual|\byearly\b/i.test(text)
     ? 1
@@ -88,22 +95,22 @@ export function extra(written: string, pay: number): number | null {
   const rest = text.replace(/\d[\d,.]*(?: ?k\b|[ -]?(?:years?|yrs?)\b)?/gi, " ").toLowerCase();
   if ((rest.match(/[a-z]+/g) || []).some((w) => !plain.has(w))) return null;
   const part = text.match(/(\d+(?:\.\d+)?)(?: ?(?:-|–|to) ?(\d+(?:\.\d+)?))? ?%/);
-  // "10% up to $5,000" needs a person to read it.
+  // "10% up to $5,000" or "10% and 5%" needs a person to read it.
   if (part)
-    return pay && !/\$|\d ?(?:years?|yrs?)\b/i.test(text)
+    return pay && !/\d/.test(text.replace(part[0], "")) && !/\$|\d ?(?:years?|yrs?)\b/i.test(text)
       ? (often * pay * (+part[1] + +(part[2] || part[1]))) / 200
       : null;
   const all = [
-    ...text.matchAll(/(\$ ?)?(?<![\w.])(\d[\d,]*(?:\.\d+)?)(?: ?(k)\b)?(?![ -]?(?:years?|yrs?)\b)/gi),
+    ...text
+      .replace(/\d+(?:\.\d+)?[ -]?(?:years?|yrs?)\b/gi, "")
+      .matchAll(/(\$ ?)?(\d[\d,]*(?:\.\d+)?)(?: ?(k)\b)?/gi),
   ];
-  // The amount has a dollar sign, or it is the only number that is not a time.
-  const marked = all.filter((m) => m[1]),
-    amounts = marked.length ? marked : all;
   const count = [...text.matchAll(/(\d+(?:\.\d+)?)[ -]?(?:years?|yrs?)\b/gi)].map((m) => +m[1]),
     over = text.match(/(?:over|\/|for|across) ?(\d+(?:\.\d+)?)[ -]?(?:years?|yrs?)\b/i),
     years = over ? +over[1] : (count[0] ?? 1);
   if (
-    amounts.length !== 1 ||
+    // The amount is the only number that is not a time.
+    all.length !== 1 ||
     // Part of a year, or a time that is not in years or months.
     years < 1 ||
     /\d[ -]?(?:days?|weeks?|quarters?)\b/i.test(text) ||
@@ -113,10 +120,10 @@ export function extra(written: string, pay: number): number | null {
     (!over && new Set(count).size > 1) ||
     // Vesting over an unknown time says nothing about one year.
     (/\bvest/i.test(text) && !count.length) ||
-    (!marked.length && /\b(?:shares?|units|options|rsus?)\b/i.test(text))
+    (!all[0][1] && /\b(?:shares?|units|options|rsus?)\b/i.test(text))
   )
     return null;
-  const [m] = amounts;
+  const [m] = all;
   return (+m[2].replace(/,/g, "") * (m[3] ? 1000 : 1) * often) / years;
 }
 export function money(j: Job) {
