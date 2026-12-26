@@ -135,6 +135,42 @@ export const wasSent = (j: Job) =>
   (j.status === "Closed" &&
     (!!j.applied || /^(rejected|no response)/i.test(j.reason)));
 export const priorities = ["High", "Medium", "Low"];
+export type Contact = {
+  id?: string;
+  name: string;
+  company: string;
+  email: string;
+  phone: string;
+  notes: string;
+};
+// The same person can be written as Sam Lee or as Sam Lee <sam@example.com>.
+export const person = (name: string) => {
+  const all = name.trim().replace(/\s+/g, " ");
+  return (all.replace(/ ?<[^<>]*>$/, "").replace(/^[ "']+|[ "']+$/g, "") || all).toLowerCase();
+};
+// Saved contacts, and everyone who is a recruiter on a job, with their jobs.
+export function people(list: Job[], saved: Contact[]) {
+  const all = new Map(
+    saved.map((c) => [person(c.name), { ...c, jobs: [] as Job[] }]),
+  );
+  for (const j of list) {
+    const key = person(j.recruiter);
+    if (!key) continue;
+    if (!all.has(key)) {
+      const [, name, email] = j.recruiter.trim().match(/^(.*?)\s*<([^<>@\s]+@[^<>\s]+)>$/) || [];
+      all.set(key, {
+        name: (name || "").replace(/^["']+|["']+$/g, "") || j.recruiter.trim(),
+        company: "",
+        email: email || "",
+        phone: "",
+        notes: "",
+        jobs: [],
+      });
+    }
+    all.get(key)!.jobs.push(j);
+  }
+  return [...all.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 export const matches = (j: Job, query: string) => {
   const text = query.trim().toLowerCase();
   return [

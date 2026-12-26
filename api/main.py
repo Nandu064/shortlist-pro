@@ -486,6 +486,7 @@ def data(s: Session = DB):
         k: next((a.data["value"] for a in records(s, k)), default)
         for k, default in (("goal", 10), ("wait", 7))
     } | {
+        "contacts": [a.out() for a in records(s, "contact")],
         "views": sorted(
             (a.out() for a in records(s, "view")), key=lambda v: v["name"].lower()
         )
@@ -549,6 +550,62 @@ def save_view(v: View, replace: bool = False, s: Session = DB):
 def delete_view(id: str, s: Session = DB):
     # Another device may have deleted it already.
     for a in records(s, "view"):
+        if a.id == id:
+            s.delete(a)
+    s.commit()
+
+
+def person(name):
+    """The same person can be written as Sam Lee or as Sam Lee <sam@example.com>."""
+    name = " ".join(name.split())
+    return (re.sub(r" ?<[^<>]*>$", "", name).strip(" \"'") or name).casefold()
+
+
+class Contact(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    company: str = Field("", max_length=300)
+    email: str = Field("", max_length=254)
+    phone: str = Field("", max_length=60)
+    notes: str = Field("", max_length=20000)
+
+
+@app.put("/api/contacts")
+def save_contact(c: Contact, was: str = "", s: Session = DB):
+    """Save one contact. Jobs link to it through their recruiter name.
+
+    A new name also changes on the linked jobs, so they stay together.
+    """
+    user, name = s.info["user"], " ".join(c.name.split())
+    key, old = person(name), person(was)
+    check(key, "Enter a name")
+    # The name decides the ID, so two devices cannot add the same person twice.
+    known = {person(a.data["name"]): a for a in records(s, "contact")}
+    linked = [a for a in records(s, "job") if a.data.get("recruiter")]
+    if key != old:
+        taken = key in known or any(person(a.data["recruiter"]) == key for a in linked)
+        check(not taken, "You already have a contact with this name", 409)
+    check(old in known or len(known) < 2000, "You can save up to 2000 contacts")
+    value = c.model_dump() | {"name": name}
+    if old and key != old and old in known:
+        s.delete(known[old])
+    if key == old and key in known:
+        known[key].data = value
+    else:
+        id = "contact-" + hashlib.sha256(f"{user} {key}".encode()).hexdigest()
+        s.add(Record(id=id, owner=user, kind="contact", data=value))
+    for a in linked:
+        if old and person(a.data["recruiter"]) == old and a.data["recruiter"] != name:
+            rewrite(s, a, {**a.data, "recruiter": name})
+    try:
+        s.commit()
+    except sa.exc.IntegrityError:
+        check(False, "You already have a contact with this name", 409)
+
+
+@app.delete("/api/contacts/{id}")
+def delete_contact(id: str, s: Session = DB):
+    # Another device may have deleted it already.
+    for a in records(s, "contact"):
         if a.id == id:
             s.delete(a)
     s.commit()

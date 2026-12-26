@@ -1,8 +1,11 @@
 import { useState } from "react";
-import { aliases, convert, Job, Key, keys, labels, normal } from "./jobs";
+import { aliases, Contact, convert, Job, Key, keys, labels, normal } from "./jobs";
 import { Button } from "./button";
 import type { WorkBook } from "@e965/xlsx";
-export async function download(jobs: Job[]) {
+export async function download(
+  jobs: Job[],
+  contacts: (Contact & { jobs: Job[] })[] = [],
+) {
   const X = await import("@e965/xlsx"),
     wb = X.utils.book_new();
   X.utils.book_append_sheet(
@@ -34,6 +37,22 @@ export async function download(jobs: Job[]) {
         ...rounds,
       ]),
       "Interviews",
+    );
+  if (contacts.length)
+    X.utils.book_append_sheet(
+      wb,
+      X.utils.aoa_to_sheet([
+        ["Name", "Company", "Email", "Phone", "Notes", "Jobs"],
+        ...contacts.map((c) => [
+          c.name,
+          c.company,
+          c.email,
+          c.phone,
+          c.notes,
+          c.jobs.map((j) => j.company).join(", "),
+        ]),
+      ]),
+      "Contacts",
     );
   X.writeFile(wb, "Shortlist.xlsx");
 }

@@ -33,6 +33,7 @@ Track applications, plan follow-ups, manage resume versions and see what is work
 - **Saved filters.** Keep a search, filters and order under a name, on every device.
 - **Excel and CSV import.** Choose the sheet and header row, map the columns and preview before saving. Importing the same file again updates existing jobs instead of duplicating them, and never overwrites your edits.
 - **Schedule.** Interviews and follow-ups in one list, with overdue items first.
+- **Contacts.** Keep the email, phone and notes of each recruiter, with every job linked to them. Recruiter names already on jobs appear by themselves.
 - **Interview rounds.** Keep the date, type, people, questions, preparation and feedback of every round with its job.
 - **Analytics.** Applications over time and per day, a stage funnel, response rates by source and role, the usual wait for a reply, and a comparison of resumes.
 - **Resume library.** Upload PDF, DOCX or TXT files, keep versions, and link each job to the resume you sent.

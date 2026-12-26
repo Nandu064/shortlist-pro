@@ -45,6 +45,7 @@ import {
   Search,
   X,
   Trash2,
+  Users,
   ChevronRight,
   ChevronUp,
   ChevronDown,
@@ -83,6 +84,9 @@ import {
   percent,
   attention,
   closes,
+  people,
+  person,
+  type Contact,
   talks,
   type Round,
   habit,
@@ -107,6 +111,7 @@ type View = {
   sort: string;
 };
 type Data = {
+  contacts?: Contact[];
   views: View[];
   job: Job[];
   resume: Resume[];
@@ -130,7 +135,10 @@ const menu = [
   "Resumes",
   "Inbox",
   "Settings",
+  "Contacts",
 ];
+// Contacts came later. Its number is last, so the others keep theirs.
+const places = [0, 1, 2, 3, 4, 5, 8, 6, 7];
 const icons = [
   LayoutDashboard,
   BriefcaseBusiness,
@@ -140,6 +148,7 @@ const icons = [
   Files,
   Mail,
   Settings2,
+  Users,
 ];
 const sections: [string, Key[]][] = [
   [
@@ -204,6 +213,7 @@ const letters = (name: string) => {
   const pick = words.length > 1 ? [words[0], words[words.length - 1]] : words;
   return pick.map((w) => Array.from(w)[0].toUpperCase()).join("");
 };
+const nobody: Contact = { name: "", company: "", email: "", phone: "", notes: "" };
 // Interview rounds have their place in the list as n. Other dates have -1.
 function tasks(j: Job) {
   if (j.status === "Closed") return [];
@@ -253,6 +263,9 @@ export default function Tracker({ visitor }: { visitor?: Session }) {
 function App({ visitor }: { visitor?: Session }) {
   const qc = useQueryClient(),
     { page, go } = useUI();
+  const [who, setWho] = useState(nobody),
+    [whoBefore, setWhoBefore] = useState(nobody),
+    [find, setFind] = useState("");
   const [modal, setModal] = useState(""),
     [j, edit] = useState<Job>(fresh),
     [before, setBefore] = useState<Job>(j), // the form as it was opened
@@ -284,9 +297,10 @@ function App({ visitor }: { visitor?: Session }) {
   const dialog = useRef<HTMLDivElement>(null),
     opener = useRef<HTMLElement | null>(null);
   const unsaved =
-    modal === "job" &&
+    (modal === "contact" && JSON.stringify(who) !== JSON.stringify(whoBefore)) ||
+    (modal === "job" &&
     (keys.some((k) => (j[k] || "") !== (before[k] || "")) ||
-      JSON.stringify(j.rounds || []) !== JSON.stringify(before.rounds || []));
+      JSON.stringify(j.rounds || []) !== JSON.stringify(before.rounds || [])));
   function open(name: string) {
     if (name) opener.current = document.activeElement as HTMLElement;
     setModal(name);
@@ -760,6 +774,14 @@ function App({ visitor }: { visitor?: Session }) {
     setBefore(a);
     answer("");
     open("job");
+  }
+  const contacts = people(jobs, data.contacts || []);
+  function meet(c: Contact = nobody) {
+    const { id, name, company, email, phone, notes } = c,
+      value = { id, name, company, email, phone, notes };
+    setWho(value);
+    setWhoBefore(value);
+    open("contact");
   }
   // An older deliberate repeat stays quiet until its details change.
   const twin =
@@ -1470,6 +1492,7 @@ function App({ visitor }: { visitor?: Session }) {
         ) : (
           <input
             required={k === "company"}
+            list={k === "recruiter" ? "people" : undefined}
             {...(k === "fit" && {
               inputMode: "numeric",
               placeholder: "How well you match, 100 is best",
@@ -1527,6 +1550,160 @@ function App({ visitor }: { visitor?: Session }) {
           </B>
         )}
       </div>
+    );
+  }
+  function directory() {
+    const text = find.trim().toLowerCase(),
+      list = contacts.filter((c) =>
+        [c.name, c.company, c.email, c.phone, c.notes, ...c.jobs.map((a) => a.company)].some(
+          (v) => v.toLowerCase().includes(text),
+        ),
+      );
+    return (
+      <section className="panel stack">
+        <p>
+          Recruiters and other people in your job search. The Recruiter field of
+          a job links it to a person here.
+        </p>
+        {contacts.length > 5 && (
+          <input
+            type="search"
+            aria-label="Search contacts"
+            placeholder="Search contacts…"
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+          />
+        )}
+        {!contacts.length && <p>No contacts yet.</p>}
+        {!!contacts.length && !list.length && <p>No contacts match this search.</p>}
+        <div>
+          {list.map((c) => (
+            <button className="need person" key={c.name} onClick={() => meet(c)}>
+              <i className="avatar" aria-hidden>
+                {letters(c.name)}
+              </i>
+              <span>
+                <strong>{c.name}</strong>
+                <small>
+                  {[
+                    c.company,
+                    c.email,
+                    c.phone,
+                    c.jobs.length + (c.jobs.length === 1 ? " job" : " jobs"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              </span>
+              <ArrowRight />
+            </button>
+          ))}
+        </div>
+      </section>
+    );
+  }
+  function card() {
+    const linked =
+      contacts.find((c) => whoBefore.name && person(c.name) === person(whoBefore.name))
+        ?.jobs || [];
+    const input = (
+      k: "name" | "company" | "email" | "phone",
+      name: string,
+      more: React.ComponentProps<"input"> = {},
+    ) => (
+      <label>
+        {name}
+        <input
+          value={who[k]}
+          onChange={(e) => setWho({ ...who, [k]: e.target.value })}
+          {...more}
+        />
+      </label>
+    );
+    return (
+      <>
+        <h2>{whoBefore.name ? "Edit contact" : "Add contact"}</h2>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const { id, ...value } = who;
+            change(
+              "contacts?was=" + encodeURIComponent(whoBefore.name),
+              "PUT",
+              value,
+              "Contact saved",
+            );
+          }}
+        >
+          <fieldset className="fields" disabled={busy}>
+            {input("name", "Name", { required: true, maxLength: 200 })}
+            {input("company", "Company", { maxLength: 300 })}
+            {input("email", "Email", { type: "email", maxLength: 254 })}
+            {input("phone", "Phone", { type: "tel", maxLength: 60 })}
+            <label className="col-span-full">
+              Notes
+              <textarea
+                rows={3}
+                maxLength={20000}
+                value={who.notes}
+                onChange={(e) => setWho({ ...who, notes: e.target.value })}
+              />
+            </label>
+          </fieldset>
+          {whoBefore.name && (
+            <div>
+              <h3>Linked jobs</h3>
+              {linked.map((a) => (
+                <button
+                  type="button"
+                  className="need"
+                  key={a.id}
+                  onClick={async () => (await close()) && show(a)}
+                >
+                  {initials(a)}
+                  <span>
+                    {a.company}
+                    <small>{a.role || "Role unspecified"}</small>
+                  </span>
+                  {badge(a.status)}
+                </button>
+              ))}
+              {!linked.length && (
+                <p>Enter this name as the Recruiter of a job to link it.</p>
+              )}
+            </div>
+          )}
+          <div className="row savebar">
+            <B disabled={busy}>Save contact</B>
+            {whoBefore.email && (
+              <a href={"mailto:" + encodeURIComponent(whoBefore.email)}>Email</a>
+            )}
+            {whoBefore.phone && (
+              <a href={"tel:" + whoBefore.phone.replace(/[^\d+]/g, "")}>Call</a>
+            )}
+            {whoBefore.id && (
+              <B
+                type="button"
+                variant="danger"
+                onClick={async () =>
+                  (await ask({
+                    title: "Delete " + whoBefore.name + "?",
+                    detail: linked.length
+                      ? "This deletes the email, phone and notes. The name stays on the linked jobs, so it also stays in this list."
+                      : "This cannot be undone.",
+                    yes: "Delete",
+                    danger: true,
+                  })) &&
+                  change("contacts/" + whoBefore.id, "DELETE", undefined, "Contact deleted")
+                }
+              >
+                <Trash2 /> Delete
+              </B>
+            )}
+          </div>
+        </form>
+      </>
     );
   }
   function rounds() {
@@ -1695,7 +1872,8 @@ function App({ visitor }: { visitor?: Session }) {
               <X />
             </button>
           </div>
-          {menu.map((m, i) => {
+          {places.map((i) => {
+            const m = menu[i];
             let Icon = icons[i];
             // Without Gmail there is nothing to show. Settings can connect it.
             if (m === "Inbox" && !session.google) return null;
@@ -1782,14 +1960,21 @@ function App({ visitor }: { visitor?: Session }) {
               <h1>{page ? menu[page] : hello}</h1>
               {!page && !!jobs.length && <p>{summary}</p>}
             </div>
-            {menu[page] !== "Resumes" && (
+            {menu[page] === "Contacts" && (
+              <div className="tools actions">
+                <B className="add" onClick={() => meet()}>
+                  <Plus /> Add contact
+                </B>
+              </div>
+            )}
+            {!["Resumes", "Contacts"].includes(menu[page]) && (
               <div className={"tools actions" + (page ? "" : " wide")}>
                 {["Applications", "Settings"].includes(menu[page]) && (
                   <>
                     <B variant="outline" onClick={() => open("import")}>
                       <Upload /> Import Excel
                     </B>
-                    <B variant="outline" onClick={() => download(jobs)}>
+                    <B variant="outline" onClick={() => download(jobs, contacts)}>
                       <Download /> Export
                     </B>
                   </>
@@ -2462,6 +2647,7 @@ function App({ visitor }: { visitor?: Session }) {
               )}
             </section>
           )}
+          {page === 8 && directory()}
           {page === 7 && (
             <section className="panel stack">
               <h2>Your profile</h2>
@@ -2773,7 +2959,9 @@ function App({ visitor }: { visitor?: Session }) {
                 ? j.id
                   ? "Edit application"
                   : "Add application"
-                : modal === "view"
+                : modal === "contact"
+                  ? whoBefore.name || "Add contact"
+                  : modal === "view"
                   ? "Save filters"
                   : setting?.title || "Import applications"
             }
@@ -2788,6 +2976,7 @@ function App({ visitor }: { visitor?: Session }) {
               <X />
             </button>
             {modal === "import" && <Importer submit={add} />}
+            {modal === "contact" && card()}
             {modal === "view" && (
               <form
                 className="stack"
@@ -2883,6 +3072,11 @@ function App({ visitor }: { visitor?: Session }) {
                 >
                   {/* Locked while saving, so nothing typed meanwhile is lost. */}
                   <fieldset className="stack" disabled={busy}>
+                    <datalist id="people">
+                      {contacts.map((c) => (
+                        <option key={c.name} value={c.name} />
+                      ))}
+                    </datalist>
                     {j.id ? (
                       <>
                         {sections.slice(0, 2).map(group)}

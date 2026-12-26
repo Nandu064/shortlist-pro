@@ -12,6 +12,7 @@ import {
   attention,
   closes,
   habit,
+  people,
   talks,
   sunday,
   toSubmit,
@@ -205,6 +206,24 @@ it("finds what needs attention", () => {
   expect(toSubmit(list).map((j) => j.id)).toEqual(["ready", "high", "low", "any"]);
   expect(new Date(sunday() + "T12:00").getDay()).toBe(0);
   expect(sunday() >= day()).toBe(true);
+});
+it("turns recruiter names into contacts", () => {
+  const at = (id: string, recruiter: string) => ({ ...fresh(), id, recruiter });
+  const list = people(
+    [
+      at("1", '"Sam Lee" <sam@example.com>'),
+      at("2", " sam  lee "),
+      at("3", "Kim"),
+      at("4", ""),
+      at("5", "<only@example.com>"),
+    ],
+    [{ id: "c", name: "kim", company: "Fernway", email: "", phone: "1", notes: "" }],
+  );
+  expect(list.map((c) => [c.name, c.email, c.phone, c.jobs.map((j) => j.id).join()])).toEqual([
+    ["<only@example.com>", "only@example.com", "", "5"],
+    ["kim", "", "1", "3"],
+    ["Sam Lee", "sam@example.com", "", "1,2"],
+  ]);
 });
 it("lists interview rounds still to come", () => {
   const round = (date: string, type = "", done = false) => ({
