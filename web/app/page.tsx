@@ -88,6 +88,7 @@ import {
   Key,
 } from "./jobs";
 import Importer, { download } from "./importer";
+import { useAsk } from "./ask";
 type Resume = { id: string; name: string; version: number; updated: number };
 type View = {
   id: string;
@@ -256,6 +257,7 @@ function App() {
     [pg, turn] = useState(0),
     [picked, pick] = useState<string[]>([]),
     [period, range] = useState("Daily");
+  const { ask, cancel, asking, popup } = useAsk();
   const dialog = useRef<HTMLDivElement>(null),
     opener = useRef<HTMLElement | null>(null);
   const unsaved =
@@ -264,9 +266,19 @@ function App() {
     if (name) opener.current = document.activeElement as HTMLElement;
     setModal(name);
   }
-  // Returns false when the person chooses to keep editing.
-  function close() {
-    if (unsaved && !confirm("Discard your unsaved changes?")) return false;
+  // Answers false when the person chooses to keep editing.
+  async function close() {
+    if (
+      unsaved &&
+      !(await ask({
+        title: "Discard your changes?",
+        detail: "What you typed in this form has not been saved.",
+        yes: "Discard",
+        no: "Keep editing",
+        danger: true,
+      }))
+    )
+      return false;
     open("");
     return true;
   }
@@ -313,8 +325,13 @@ function App() {
   }, [modal]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (asking()) return;
       if (e.key === "Escape" && !busy) {
-        if (modal) close();
+        // Otherwise the same key press also closes the question it opens.
+        if (modal) {
+          e.preventDefault();
+          close();
+        }
         slide("");
       }
       if (e.key !== "Tab" || !dialog.current) return;
@@ -334,8 +351,11 @@ function App() {
       if (location.hash.startsWith("#invite=")) return location.reload();
       const to = pageAt();
       if (to === page) return;
-      if (modal && !close()) location.hash = menu[page].toLowerCase();
-      else reset(to);
+      cancel();
+      if (!modal || !unsaved) return reset(to);
+      // Stay here until the person has answered.
+      location.hash = menu[page].toLowerCase();
+      close().then((left) => left && navigate(to));
     }
     function leave(e: BeforeUnloadEvent) {
       if (unsaved) e.preventDefault();
@@ -671,8 +691,12 @@ function App() {
   const count = (list: Job[]) =>
     list.length + (list.length === 1 ? " job" : " jobs");
   // Asks first, then changes every chosen job in one go.
-  function together(question: string, msg: string, fn: () => Promise<unknown>) {
-    if (!confirm(question)) return;
+  async function together(
+    question: Parameters<typeof ask>[0],
+    msg: string,
+    fn: () => Promise<unknown>,
+  ) {
+    if (!(await ask(question))) return;
     run(
       async () => {
         await fn();
@@ -695,8 +719,15 @@ function App() {
       (["company", "role", "url"] as const).some((k) => j[k] !== before[k]))
       ? duplicate(j, jobs)
       : undefined;
-  function openTwin(a: Job) {
-    if (!confirm("Discard this form and open the job you already have?"))
+  async function openTwin(a: Job) {
+    if (
+      !(await ask({
+        title: "Open the job you already have?",
+        detail: "What you typed in this form will be discarded.",
+        yes: "Open job",
+        no: "Keep editing",
+      }))
+    )
       return;
     const from = opener.current;
     show(a);
@@ -1760,25 +1791,91 @@ function App() {
                 </button>
               )}
               {!!found.length && (
-                <label className="all">
-                  <input
-                    type="checkbox"
-                    checked={chosen.length === found.length}
-                    ref={(box) => {
-                      if (box)
-                        box.indeterminate =
-                          !!chosen.length && chosen.length < found.length;
-                    }}
-                    onChange={() =>
-                      pick(
-                        chosen.length === found.length
-                          ? []
-                          : found.map((a) => a.id!),
-                      )
-                    }
-                  />
-                  Select all {count(found)}
-                </label>
+                <div className={"bulk" + (chosen.length ? " on" : "")}>
+                  <label className="all">
+                    <input
+                      type="checkbox"
+                      checked={chosen.length === found.length}
+                      ref={(box) => {
+                        if (box)
+                          box.indeterminate =
+                            !!chosen.length && chosen.length < found.length;
+                      }}
+                      onChange={() =>
+                        pick(
+                          chosen.length === found.length
+                            ? []
+                            : found.map((a) => a.id!),
+                        )
+                      }
+                    />
+                    Select all {count(found)}
+                  </label>
+                  {!!chosen.length && (
+                    <div className="picks" role="group" aria-label="Selected jobs">
+                      <b role="status">{chosen.length} selected</b>
+                      <select
+                        aria-label="Move selected jobs to"
+                        value=""
+                        disabled={busy}
+                        onChange={(e) => {
+                          const to = e.target.value;
+                          together(
+                            {
+                              title: "Move " + count(chosen) + " to " + to + "?",
+                              detail: "You can undo this for 10 seconds.",
+                              yes: "Move",
+                            },
+                            count(chosen) + " moved to " + to,
+                            () =>
+                              api(
+                                "jobs",
+                                "PUT",
+                                chosen
+                                  .filter((a) => a.status !== to)
+                                  .map((a) => moveTo(a, to)),
+                              ),
+                          );
+                        }}
+                      >
+                        <option value="">Move to…</option>
+                        {stages.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                      <B variant="outline" onClick={() => download(chosen)}>
+                        <Download /> Export
+                      </B>
+                      <B
+                        variant="danger"
+                        disabled={busy}
+                        onClick={() =>
+                          together(
+                            {
+                              title: "Delete " + count(chosen) + "?",
+                              detail:
+                                "This also deletes their history. You can undo it for 10 seconds.",
+                              yes: "Delete",
+                              danger: true,
+                            },
+                            count(chosen) + " deleted",
+                            () =>
+                              api(
+                                "jobs/delete",
+                                "POST",
+                                chosen.map((a) => a.id),
+                              ),
+                          )
+                        }
+                      >
+                        <Trash2 /> Delete
+                      </B>
+                      <B variant="ghost" onClick={() => pick([])}>
+                        Clear
+                      </B>
+                    </div>
+                  )}
+                </div>
               )}
               {table(found.slice(index * 10, index * 10 + 10), true)}
               <div className="row">
@@ -1803,60 +1900,6 @@ function App() {
                   </B>
                 </div>}
               </div>
-              {!!chosen.length && (
-                <div className="bulk" role="group" aria-label="Selected jobs">
-                  <b role="status">{chosen.length} selected</b>
-                  <select
-                    aria-label="Move selected jobs to"
-                    value=""
-                    disabled={busy}
-                    onChange={(e) => {
-                      const to = e.target.value;
-                      together(
-                        "Move " + count(chosen) + " to " + to + "?",
-                        count(chosen) + " moved to " + to,
-                        () =>
-                          api(
-                            "jobs",
-                            "PUT",
-                            chosen
-                              .filter((a) => a.status !== to)
-                              .map((a) => moveTo(a, to)),
-                          ),
-                      );
-                    }}
-                  >
-                    <option value="">Move to…</option>
-                    {stages.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                  <B variant="outline" onClick={() => download(chosen)}>
-                    <Download /> Export
-                  </B>
-                  <B
-                    variant="danger"
-                    disabled={busy}
-                    onClick={() =>
-                      together(
-                        "Delete " + count(chosen) + "?",
-                        count(chosen) + " deleted",
-                        () =>
-                          api(
-                            "jobs/delete",
-                            "POST",
-                            chosen.map((a) => a.id),
-                          ),
-                      )
-                    }
-                  >
-                    <Trash2 /> Delete
-                  </B>
-                  <B variant="ghost" onClick={() => pick([])}>
-                    Clear
-                  </B>
-                </div>
-              )}
             </section>
           )}
           {page === 2 && (
@@ -2054,9 +2097,13 @@ function App() {
                   <B
                     variant="danger"
                     aria-label={"Delete " + title(r)}
-                    onClick={() =>
-                      confirm("Delete this version?") &&
-                      change("resumes/" + r.id, "DELETE")
+                    onClick={async () =>
+                      (await ask({
+                        title: "Delete this resume?",
+                        detail: title(r) + " will be deleted. This cannot be undone.",
+                        yes: "Delete",
+                        danger: true,
+                      })) && change("resumes/" + r.id, "DELETE")
                     }
                   >
                     <Trash2 />
@@ -2281,8 +2328,17 @@ function App() {
                   <B
                     variant="ghost"
                     disabled={busy}
-                    onClick={() => {
-                      if (!confirm("Cancel every link that has not been used?"))
+                    onClick={async () => {
+                      if (
+                        !(await ask({
+                          title: "Cancel unused links?",
+                          detail:
+                            "Every invite link that has not been used will stop working.",
+                          yes: "Cancel links",
+                          no: "Keep links",
+                          danger: true,
+                        }))
+                      )
                         return;
                       setInvite("");
                       change("invites", "DELETE", undefined, "Links cancelled");
@@ -2302,9 +2358,13 @@ function App() {
               {session.google ? (
                 <B
                   variant="outline"
-                  onClick={() =>
-                    confirm("Disconnect and clear inbox suggestions?") &&
-                    change("google", "DELETE")
+                  onClick={async () =>
+                    (await ask({
+                      title: "Disconnect Gmail and Calendar?",
+                      detail: "The suggestions in your inbox will be cleared.",
+                      yes: "Disconnect",
+                      danger: true,
+                    })) && change("google", "DELETE")
                   }
                 >
                   Disconnect Gmail and Calendar
@@ -2344,12 +2404,20 @@ function App() {
               </p>
               <form
                 className="stack"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
                   const form = Object.fromEntries(
                     new FormData(e.currentTarget),
                   );
-                  if (confirm("Permanently delete your account and all its data?"))
+                  if (
+                    await ask({
+                      title: "Delete your account?",
+                      detail:
+                        "Your account, jobs, resumes and history will be deleted for good. This cannot be undone.",
+                      yes: "Delete account",
+                      danger: true,
+                    })
+                  )
                     run(async () => {
                       await api("account/delete", "POST", form);
                       qc.clear();
@@ -2380,6 +2448,7 @@ function App() {
           )}
         </div>
       </main>
+      {popup}
       {modal && (
         <div className="overlay">
           <div
@@ -2409,7 +2478,7 @@ function App() {
             {modal === "view" && (
               <form
                 className="stack"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
                   const value = new FormData(e.currentTarget).get("name");
                   const name = String(value).trim();
@@ -2419,7 +2488,11 @@ function App() {
                   );
                   if (
                     known &&
-                    !confirm("Replace the filter called " + name + "?")
+                    !(await ask({
+                      title: "Replace " + name + "?",
+                      detail: "You already have a saved filter with this name.",
+                      yes: "Replace",
+                    }))
                   )
                     return;
                   change(
@@ -2549,8 +2622,14 @@ function App() {
                       <B
                         type="button"
                         variant="danger"
-                        onClick={() =>
-                          confirm("Delete application and its history?") &&
+                        onClick={async () =>
+                          (await ask({
+                            title: "Delete " + before.company + "?",
+                            detail:
+                              "This also deletes its history. You can undo it for 10 seconds.",
+                            yes: "Delete",
+                            danger: true,
+                          })) &&
                           change("jobs/" + j.id, "DELETE", undefined, "Deleted", [j])
                         }
                       >

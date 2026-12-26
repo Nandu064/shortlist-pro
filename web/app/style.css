@@ -410,20 +410,68 @@ small {
   padding-right: 12px;
 }
 /* Stays in view while scrolling a long list. */
+/* Always the same height, so ticking a job does not move the list. */
 .bulk {
   position: sticky;
-  bottom: 0;
+  top: 76px;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  min-height: 56px;
+  padding: 6px 9px;
+  border-radius: 12px;
+  background: var(--card);
+}
+.bulk.on {
+  background: var(--soft);
+}
+.bulk .all {
+  align-self: center;
+  white-space: nowrap;
+}
+.picks {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
-  padding: 12px 0;
-  background: var(--card);
-  border-top: 1px solid var(--border);
+  gap: 6px 12px;
 }
-.bulk select {
+.picks select {
   width: auto;
+}
+.ask {
+  width: min(430px, calc(100vw - 32px));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 19px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 20px 60px #0004;
+  overflow-wrap: anywhere;
+}
+.ask::backdrop {
+  background: #0f211b70;
+}
+.ask > .stack {
+  gap: 12px;
+  padding: 24px;
+}
+.ask p {
+  color: var(--muted);
+}
+.answers {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+.answers button {
+  min-height: 44px;
+}
+.answers .sure {
+  background: #c23b2e;
 }
 .scores th:first-child {
   white-space: normal;
@@ -1318,6 +1366,37 @@ progress::-moz-progress-bar {
     width: max-content;
     max-width: 92vw;
     bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+}
+@media (min-width: 768px) and (max-width: 900px) {
+  .picks {
+    gap: 6px;
+  }
+  .picks button {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 767px) {
+  .bulk {
+    position: static;
+  }
+  .picks {
+    position: fixed;
+    inset: auto 0 0;
+    justify-content: center;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -4px 20px #0002;
+  }
+  .shell:has(.picks) main {
+    padding-bottom: 150px;
+  }
+  .shell:has(.picks) > .toast {
+    bottom: calc(130px + env(safe-area-inset-bottom));
+  }
+  .answers button {
+    flex: 1;
   }
 }
 @media (hover: none) {
