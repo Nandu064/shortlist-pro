@@ -73,6 +73,13 @@ import {
   silent,
   scores,
   enough,
+  iso,
+  furthest,
+  replied,
+  replies,
+  waits,
+  middle,
+  percent,
   attention,
   toSubmit,
   Focus,
@@ -587,7 +594,6 @@ function App() {
     n = sent.filter((x) => x.applied >= start && x.applied <= day()).length,
     pct = Math.round((100 * n) / data.goal);
   const saved = toSubmit(jobs),
-    replies = sent.filter((a) => reached(a, "Screening")).length,
     needs = (Object.keys(attention) as Focus[])
       .map((key) => ({
         key,
@@ -953,6 +959,127 @@ function App() {
       </section>
     );
   }
+  const meter = (name: string, got: number, all: number) => (
+    <div key={name}>
+      <div className="row">
+        <span>{name}</span>
+        <span className="figure">
+          {got} of {all} · <b>{percent(got, all)}</b>
+        </span>
+      </div>
+      <progress aria-label={name} max={all || 1} value={got} />
+    </div>
+  );
+  function insights() {
+    const month = (back: number) => {
+      const d = new Date();
+      d.setDate(1);
+      d.setMonth(d.getMonth() - back);
+      const list = sent.filter((a) => a.applied.startsWith(iso(d).slice(0, 7)));
+      return { all: list.length, got: list.filter((a) => replied(a, events)).length };
+    };
+    const now = month(0),
+      last = month(1),
+      days = waits(sent, events),
+      closed = sent.filter((a) => a.status === "Closed");
+    const by = (name: string, key: Key, blank: string) => {
+      const groups = replies(sent, key, events);
+      return (
+        <section className="panel stack">
+          <h2>{name}</h2>
+          {!sent.length && <p>Nothing to show yet.</p>}
+          {groups
+            .slice(0, 8)
+            .map((g) => meter(g.name || blank, g.got, g.all))}
+          {groups.length > 8 && (
+            <p>Showing the 8 most used of {groups.length}.</p>
+          )}
+        </section>
+      );
+    };
+    return (
+      <>
+        <div className="pair">
+          <section className="panel stack">
+            <h2>This month and last month</h2>
+            <table className="scores">
+              <thead>
+                <tr>
+                  <th>
+                    <span className="sr-only">Figure</span>
+                  </th>
+                  <th>Last month</th>
+                  <th>So far this month</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Applications</th>
+                  <td>{last.all}</td>
+                  <td>{now.all}</td>
+                </tr>
+                <tr>
+                  <th scope="row">With a reply</th>
+                  <td>{last.got}</td>
+                  <td>{now.got}</td>
+                </tr>
+                <tr>
+                  <th scope="row">Response rate</th>
+                  <td>{percent(last.got, last.all)}</td>
+                  <td>{percent(now.got, now.all)}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p>Recent applications may still get a reply.</p>
+          </section>
+          <section className="panel stack">
+            <h2>Time to first reply</h2>
+            {days.length ? (
+              <>
+                <div className="big">
+                  {middle(days)} {middle(days) === 1 ? "day" : "days"}
+                </div>
+                <p>
+                  The usual wait, based on {days.length}{" "}
+                  {days.length === 1 ? "application" : "applications"} with a
+                  recorded reply. The fastest took {days[0]} and the slowest{" "}
+                  {days[days.length - 1]}.
+                </p>
+              </>
+            ) : (
+              <p>
+                Move a job from Applied to Screening or Interview when they
+                reply, and the usual wait will show here.
+              </p>
+            )}
+          </section>
+          {by("Response rate by source", "source", "No source")}
+          {by("Response rate by role", "role", "No role")}
+        </div>
+        <section className="panel stack">
+          <h2>Where applications end</h2>
+          {closed.length ? (
+            stages
+              .slice(2, 6)
+              .map((s) =>
+                meter(
+                  "After " + s,
+                  closed.filter((a) => furthest(a, events) === s).length,
+                  closed.length,
+                ),
+              )
+          ) : (
+            <p>Closed applications will show the last stage they reached.</p>
+          )}
+        </section>
+        <p>
+          A reply means a screening call, an interview or an offer. Small
+          numbers can change quickly, so check how many applications a figure
+          is based on.
+        </p>
+      </>
+    );
+  }
   const suggestions = (list: Job[]) => (
     <section className="panel stack">
       <div className="row">
@@ -1030,7 +1157,7 @@ function App() {
     jobs.filter((a) => a.status === "Applied").length,
     jobs.filter((a) => ["Screening", "Interview"].includes(a.status)).length,
     jobs.filter((a) => a.status === "Offer").length,
-    sent.length ? Math.round((100 * replies) / sent.length) + "%" : "–",
+    percent(sent.filter((a) => replied(a, events)).length, sent.length),
   ];
   function reached(a: Job, stage: string) {
     const later = stages.slice(stages.indexOf(stage), stages.indexOf("Closed"));
@@ -1763,7 +1890,6 @@ function App() {
                   </AreaChart>
                 </ResponsiveContainer>
               </section>
-              <div className="overview">
                 <section className="panel stack">
                   <h2>Application funnel</h2>
                   {stages.slice(2, 6).map((s, i) => {
@@ -1789,16 +1915,7 @@ function App() {
                     imported without a Furthest Stage count as applications only.
                   </p>
                 </section>
-                <section className="panel stack">
-                  <h2>By source</h2>
-                  {Array.from(new Set(sent.map((a) => a.source))).map((s) => (
-                    <div key={s}>
-                      <b>{s || "Unspecified"}</b>
-                      <p>{comparison(sent.filter((a) => a.source === s))}</p>
-                    </div>
-                  ))}
-                </section>
-              </div>
+              {insights()}
               {versus()}
             </>
           )}

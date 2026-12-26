@@ -101,6 +101,8 @@ test("new workspace and spreadsheet import", async ({ page }) => {
   });
   await expect(page.locator(".file")).toContainText("Resume A.txt");
   await page.getByRole("button", { name: "Analytics", exact: true }).click();
-  await expect(page.locator(".scores")).toContainText("Too few to judge");
-  await expect(page.locator(".scores")).toContainText("No resume linked");
+  const resumes = page.locator(".scores").last();
+  await expect(resumes).toContainText("Too few to judge");
+  await expect(resumes).toContainText("No resume linked");
+  await expect(page.getByText("Response rate by source")).toBeVisible();
 });
