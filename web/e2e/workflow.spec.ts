@@ -64,4 +64,13 @@ test("new workspace and spreadsheet import", async ({ page }) => {
   await expect(form).toBeHidden();
   await expect(page.locator("tbody")).toContainText("Quick One");
   await expect(page.locator("tbody")).toContainText("Quick Two");
+  // A silent application is suggested for a follow-up, and one press plans it.
+  await page.getByRole("button", { name: "Add application" }).click();
+  await form.getByLabel("Company").fill("Silent Co");
+  await form.getByText("More details").click();
+  await form.getByLabel("Date applied").fill("2026-01-05");
+  await form.getByRole("button", { name: "Save application" }).click();
+  await page.getByRole("button", { name: "Follow up today: Silent Co" }).click();
+  await expect(page.locator(".mint")).toContainText("Silent Co");
+  await expect(page.getByText("Suggested follow-ups")).toBeHidden();
 });

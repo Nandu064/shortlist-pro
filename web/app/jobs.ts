@@ -30,7 +30,7 @@ export const labels = {
   reason: "Closing reason",
 };
 export type Key = keyof typeof labels;
-export type Job = Record<Key, string> & { id?: string; furthest?: string };
+export type Job = Record<Key, string> & { id?: string; furthest?: string; nudged?: string };
 export const keys = Object.keys(labels) as Key[];
 export const dates = ["applied", "interview", "follow"];
 export const iso = (d: Date) =>
@@ -44,6 +44,30 @@ export function day(offset = 0) {
   d.setDate(d.getDate() + offset);
   return iso(d);
 }
+// Whole days since a date. Noon avoids clock changes.
+export const since = (d: string) =>
+  Math.round(
+    (new Date(day() + "T12:00").getTime() - new Date(d + "T12:00").getTime()) /
+      864e5,
+  );
+export const age = (j: Job) => {
+  const n = j.status === "Applied" && j.applied ? since(j.applied) : -1;
+  return n < 0 ? "" : n === 0 ? "today" : n + (n === 1 ? " day ago" : " days ago");
+};
+// Applied jobs that have been silent, longest first. Doing or putting off a
+// follow-up starts the wait again.
+export const silent = (list: Job[], wait: number) =>
+  list
+    .filter(
+      (j) =>
+        j.status === "Applied" &&
+        j.applied &&
+        !j.follow &&
+        !j.interview &&
+        since(j.applied) >= wait &&
+        (!j.nudged || since(j.nudged) >= wait),
+    )
+    .sort((a, b) => a.applied.localeCompare(b.applied));
 export const fresh = () =>
   ({
     ...Object.fromEntries(keys.map((k) => [k, ""])),

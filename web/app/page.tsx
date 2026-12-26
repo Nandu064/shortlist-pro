@@ -68,6 +68,8 @@ import {
   matches,
   sorted,
   duplicate,
+  age,
+  silent,
   priorities,
   Job,
   Key,
@@ -78,6 +80,7 @@ type Data = {
   job: Job[];
   resume: Resume[];
   goal: number;
+  wait: number;
   event: { id: string; job: string; label: string; updated: number }[];
   inbox: {
     id: string;
@@ -519,7 +522,24 @@ function App() {
       (a) => wasSent(a) || (a.status === "Closed" && reached(a, "Applied")),
     ),
     agenda = jobs.flatMap(tasks).sort((a, b) => a.date.localeCompare(b.date)),
-    due = agenda.filter((t) => t.date <= day());
+    due = agenda.filter((t) => t.date <= day()),
+    quiet = silent(jobs, data.wait);
+  const setting = {
+    goal: {
+      title: "Weekly goal",
+      label: "Applications per week",
+      max: 10000,
+      value: data.goal,
+      button: "Save goal",
+    },
+    wait: {
+      title: "Follow-up suggestions",
+      label: "Days without a reply before suggesting a follow-up",
+      max: 365,
+      value: data.wait,
+      button: "Save days",
+    },
+  }[modal];
   const start = day(-((new Date().getDay() + 6) % 7)),
     n = sent.filter((x) => x.applied >= start && x.applied <= day()).length,
     pct = Math.round((100 * n) / data.goal);
@@ -681,7 +701,10 @@ function App() {
                       </span>
                     </button>
                   </td>
-                  <td>{badge(a.status)}</td>
+                  <td>
+                    {badge(a.status)}
+                    {age(a) && <small className="age">{age(a)}</small>}
+                  </td>
                   <td className={t || a.status === "Closed" ? "" : "none"}>
                     {t ? (
                       <>
@@ -722,7 +745,13 @@ function App() {
             className="tick"
             aria-label={"Complete: " + name + " · " + a.company}
             title="Complete and clear this date"
-            onClick={() => save({ ...a, [k]: "" })}
+            onClick={() =>
+              save({
+                ...a,
+                [k]: "",
+                nudged: k === "follow" ? day() : a.nudged,
+              })
+            }
           >
             <Check />
           </button>
@@ -759,6 +788,76 @@ function App() {
       </p>
     );
   }
+  const suggestions = (list: Job[]) => (
+    <section className="panel stack">
+      <div className="row">
+        <h2>Suggested follow-ups</h2>
+        <B
+          variant="ghost"
+          title="Change when follow-ups are suggested"
+          onClick={() => open("wait")}
+        >
+          After {data.wait} {data.wait === 1 ? "day" : "days"}
+        </B>
+      </div>
+      {list.length ? (
+        <div>
+          {list.map((a) => (
+            <div className="task nudge" key={a.id}>
+              <button className="grow text-left" onClick={() => show(a)}>
+                <b>{a.company}</b>
+                <small>
+                  {a.role && a.role + " · "}Applied {age(a)}
+                </small>
+              </button>
+              <B
+                variant="outline"
+                aria-label={"Follow up today: " + a.company}
+                disabled={busy}
+                onClick={() =>
+                  change(
+                    "jobs/" + a.id,
+                    "PUT",
+                    { ...a, follow: day() },
+                    "Added to today’s priorities",
+                  )
+                }
+              >
+                Follow up today
+              </B>
+              <B
+                variant="ghost"
+                aria-label={"Not now: " + a.company}
+                title={"Ask again in " + data.wait + " days"}
+                disabled={busy}
+                onClick={() =>
+                  change(
+                    "jobs/" + a.id,
+                    "PUT",
+                    { ...a, nudged: day() },
+                    "Hidden for now",
+                  )
+                }
+              >
+                Not now
+              </B>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p>Applied jobs with no reply will be suggested here.</p>
+      )}
+      {list.length < quiet.length && (
+        <B
+          variant="ghost"
+          className="self-start"
+          onClick={() => navigate(3)}
+        >
+          See all {quiet.length} <ArrowRight />
+        </B>
+      )}
+    </section>
+  );
   const stats = [
     sent.length,
     jobs.filter((a) => a.status === "Applied").length,
@@ -1105,6 +1204,7 @@ function App() {
                       See schedule <ArrowRight />
                     </B>
                   </section>
+                  {!!quiet.length && suggestions(quiet.slice(0, 3))}
                   <section className="panel stack">
                     <div className="row">
                       <h2>Weekly goal</h2>
@@ -1260,7 +1360,9 @@ function App() {
                         >
                           {initials(a)}
                           <b>{a.company}</b>
-                          <small>{a.role}</small>
+                          <small>
+                            {[a.role, age(a)].filter(Boolean).join(" · ")}
+                          </small>
                         </button>
                         {/* Dragging does not work on touch screens. */}
                         <select
@@ -1284,18 +1386,21 @@ function App() {
             </div>
           )}
           {page === 3 && (
-            <section className="panel stack">
-              <h2>Interviews & follow-ups</h2>
-              <p>
-                {agenda.length > 0 &&
-                  agenda.length +
-                    (agenda.length === 1 ? " task, " : " tasks, ") +
-                    due.length +
-                    " due today or overdue. "}
-                Check a task to clear its date. Overdue tasks appear first.
-              </p>
-              {schedule(agenda)}
-            </section>
+            <>
+              <section className="panel stack">
+                <h2>Interviews & follow-ups</h2>
+                <p>
+                  {agenda.length > 0 &&
+                    agenda.length +
+                      (agenda.length === 1 ? " task, " : " tasks, ") +
+                      due.length +
+                      " due today or overdue. "}
+                  Check a task to clear its date. Overdue tasks appear first.
+                </p>
+                {schedule(agenda)}
+              </section>
+              {suggestions(quiet)}
+            </>
           )}
           {page === 4 && (
             <>
@@ -1760,9 +1865,7 @@ function App() {
                 ? j.id
                   ? "Edit application"
                   : "Add application"
-                : modal === "goal"
-                  ? "Weekly goal"
-                  : "Import applications"
+                : setting?.title || "Import applications"
             }
             tabIndex={-1}
             className="panel stack modal"
@@ -1775,30 +1878,28 @@ function App() {
               <X />
             </button>
             {modal === "import" && <Importer submit={add} />}
-            {modal === "goal" && (
+            {setting && (
               <form
                 className="stack"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  change(
-                    "goal/" + new FormData(e.currentTarget).get("goal"),
-                    "PUT",
-                  );
+                  const value = new FormData(e.currentTarget).get("value");
+                  change(modal + "/" + value, "PUT");
                 }}
               >
-                <h2>Weekly goal</h2>
+                <h2>{setting.title}</h2>
                 <label>
-                  Applications per week
+                  {setting.label}
                   <input
                     required
-                    name="goal"
+                    name="value"
                     type="number"
                     min={1}
-                    max={10000}
-                    defaultValue={data.goal}
+                    max={setting.max}
+                    defaultValue={setting.value}
                   />
                 </label>
-                <B>Save goal</B>
+                <B>{setting.button}</B>
               </form>
             )}
             {modal === "job" && (
