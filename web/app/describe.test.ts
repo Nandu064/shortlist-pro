@@ -94,6 +94,8 @@ it("reads pay that is wrapped over two lines", () => {
   expect(pay("The base salary is $120,000 -\n$150,000 per year.")).toBe(all);
   expect(pay("The base salary is $120,000 - $150,000\r\nper year.")).toBe(all);
   expect(pay("Salary: $120,000 -\n$150,000 per year.")).toBe(all);
+  expect(pay("Salary: $120,000\nHealth insurance: $500 per month")).toBe("$120,000");
+  expect(pay("Health insurance: $500 per month\nBonus: $5,000 per year")).toBeUndefined();
   expect(pay("Pay is $40\nto $50 per hour.")).toBe("$40 to $50 per hour");
   expect(pay("The base salary is $120,000\n- $150,000 per year.")).toBeUndefined();
   expect(pay("- Pay: $120,000 per year\n- $5,000 signing bonus")).toBe("$120,000 per year");
