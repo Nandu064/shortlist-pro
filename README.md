@@ -92,6 +92,8 @@ The defaults work for local use. To change them, copy `.env.example` to `.env` a
 | `INVITE_CODE` | empty | When set, new accounts must enter this code once before they can use the app. `<APP_URL>/#invite=<code>` fills it in for them. The first person to enter it becomes the owner and can create one-person invite links in **Settings** |
 | `MAX_ACCOUNTS`, `USER_STORAGE_MB` | empty (no limit) | Limits for a public server. The AWS setup uses 100 accounts and 25 MB each |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | Enables Google sign-in, Gmail and Calendar |
+| `SEARCH_INDEX` | empty | On an `https` address, search engines may list the front page. Set `no` to stay out of search results. Accounts, the privacy page and the terms are never listed |
+| `GOOGLE_SITE_VERIFICATION` | empty | The code from Google Search Console that proves the site is yours |
 | `SITE_OPERATOR`, `SITE_CONTACT` | empty | Your name and contact email, shown on the privacy and terms pages |
 | `OPENAI_API_KEY` | empty | Enables AI drafts |
 | `OPENAI_MODEL` | `gpt-4.1-mini` | Model used for AI drafts |
