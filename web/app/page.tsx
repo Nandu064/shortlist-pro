@@ -27,6 +27,7 @@ import {
   Mail,
   Settings2,
   Plus,
+  Reply,
   Upload,
   Download,
   Moon,
@@ -72,6 +73,9 @@ import {
   silent,
   scores,
   enough,
+  attention,
+  toSubmit,
+  Focus,
   priorities,
   Job,
   Key,
@@ -231,6 +235,7 @@ function App() {
     [q, search] = useState(""),
     [stage, filter] = useState(""),
     [source, setSource] = useState(""),
+    [focus, setFocus] = useState<Focus | "">(""),
     [pg, turn] = useState(0),
     [picked, pick] = useState<string[]>([]),
     [period, range] = useState("Daily");
@@ -581,11 +586,45 @@ function App() {
   const start = day(-((new Date().getDay() + 6) % 7)),
     n = sent.filter((x) => x.applied >= start && x.applied <= day()).length,
     pct = Math.round((100 * n) / data.goal);
+  const saved = toSubmit(jobs),
+    replies = sent.filter((a) => reached(a, "Screening")).length,
+    needs = (Object.keys(attention) as Focus[])
+      .map((key) => ({
+        key,
+        name: attention[key].name,
+        total: jobs.filter(attention[key].has).length,
+      }))
+      .filter((x) => x.total);
+  const some = (n: number, one: string) =>
+    n ? [n + " " + one + (n === 1 ? "" : "s")] : [];
+  const today = [
+    ...some(due.filter((t) => t.k === "interview").length, "interview"),
+    ...some(due.filter((t) => t.k === "follow").length, "follow-up"),
+    ...some(saved.length, "saved job"),
+  ];
+  const summary =
+    (today.length
+      ? "You have " +
+        today.join(", ").replace(/, ([^,]*)$/, " and $1") +
+        " to take care of. "
+      : "Nothing is waiting for you today. ") +
+    (n >= data.goal
+      ? "You reached this week’s goal."
+      : some(data.goal - n, "more application") + " to reach this week’s goal.");
+  const hour = new Date().getHours();
+  const hello =
+    (hour < 12
+      ? "Good morning"
+      : hour < 18
+        ? "Good afternoon"
+        : "Good evening") +
+    (session.name ? ", " + session.name.trim().split(" ")[0] : "");
   const found = sorted(
       jobs.filter(
         (a) =>
           (!stage || a.status === stage) &&
           (!source || source === a.source) &&
+          (!focus || attention[focus].has(a)) &&
           matches(a, q),
       ),
       sort,
@@ -642,6 +681,7 @@ function App() {
     turn(0);
     filter("");
     setSource("");
+    setFocus("");
     search("");
     open("");
     slide("");
@@ -990,6 +1030,7 @@ function App() {
     jobs.filter((a) => a.status === "Applied").length,
     jobs.filter((a) => ["Screening", "Interview"].includes(a.status)).length,
     jobs.filter((a) => a.status === "Offer").length,
+    sent.length ? Math.round((100 * replies) / sent.length) + "%" : "–",
   ];
   function reached(a: Job, stage: string) {
     const later = stages.slice(stages.indexOf(stage), stages.indexOf("Closed"));
@@ -1251,7 +1292,10 @@ function App() {
       <main inert={!!modal || panel === "menu"}>
         <div className="content stack">
           <div className="row title">
-            <h1>{page ? menu[page] : "My job search"}</h1>
+            <div>
+              <h1>{page ? menu[page] : hello}</h1>
+              {!page && !!jobs.length && <p>{summary}</p>}
+            </div>
             <div className={"tools actions" + (page > 1 ? " few" : "")}>
               <B variant="outline" onClick={() => open("import")}>
                 <Upload /> Import Excel
@@ -1266,19 +1310,85 @@ function App() {
           </div>
           {page === 0 && (
             <>
+              <div className={needs.length ? "overview" : ""}>
+                <section className="panel mint stack">
+                  <div className="row">
+                    <h2>Today’s plan</h2>
+                    <Send />
+                  </div>
+                  <div>
+                    {(!!due.length || !saved.length) &&
+                      schedule(due.slice(0, 4))}
+                    {saved.slice(0, 3).map((a) => (
+                      <div className="task" key={a.id}>
+                        <button
+                          className="tick"
+                          aria-label={"Mark as applied: " + a.company}
+                          title="Mark as applied today"
+                          onClick={() => save(moveTo(a, "Applied"))}
+                        >
+                          <Check />
+                        </button>
+                        <button
+                          className="grow text-left"
+                          onClick={() => show(a)}
+                        >
+                          <b>Submit application · {a.company}</b>
+                          <small>
+                            {[a.role, a.priority && a.priority + " priority"]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <B
+                    variant="ghost"
+                    className="self-start"
+                    onClick={() => navigate(3)}
+                  >
+                    See schedule <ArrowRight />
+                  </B>
+                </section>
+                {!!needs.length && (
+                  <section className="panel stack">
+                    <h2>Needs your attention</h2>
+                    <div>
+                      {needs.map((x) => (
+                        <button
+                          className="need"
+                          key={x.key}
+                          onClick={() => {
+                            navigate(1);
+                            setFocus(x.key);
+                          }}
+                        >
+                          <b>{x.total}</b> <span>{x.name}</span> <ArrowRight />
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
               <div className="panel stats">
                 {[
                   "Total applications",
                   "Awaiting reply",
                   "Interviewing",
                   "Offers",
+                  "Response rate",
                 ].map((s, i) => {
-                  let Icon = [BriefcaseBusiness, Clock3, CalendarDays, Trophy][
-                    i
-                  ];
+                  let Icon = [
+                    BriefcaseBusiness,
+                    Clock3,
+                    CalendarDays,
+                    Trophy,
+                    Reply,
+                  ][i];
                   return (
                     <article key={s}>
-                      <span className={"tile s" + [3, 2, 1, 4][i]}>
+                      <span className={"tile s" + [3, 2, 1, 4, 3][i]}>
                         <Icon />
                       </span>
                       <div>
@@ -1317,20 +1427,6 @@ function App() {
                   )}
                 </section>
                 <div className="stack">
-                  <section className="panel mint stack">
-                    <div className="row">
-                      <h2>Today’s priorities</h2>
-                      <Send />
-                    </div>
-                    <div>{schedule(due.slice(0, 4))}</div>
-                    <B
-                      variant="ghost"
-                      className="self-start"
-                      onClick={() => navigate(3)}
-                    >
-                      See schedule <ArrowRight />
-                    </B>
-                  </section>
                   {!!quiet.length && suggestions(quiet.slice(0, 3))}
                   <section className="panel stack">
                     <div className="row">
@@ -1427,6 +1523,18 @@ function App() {
                   ))}
                 </select>
               </div>
+              {focus && (
+                <button
+                  className="chip"
+                  title="Remove this filter"
+                  onClick={() => {
+                    setFocus("");
+                    turn(0);
+                  }}
+                >
+                  {attention[focus].name} <X />
+                </button>
+              )}
               {!!found.length && (
                 <label className="all">
                   <input

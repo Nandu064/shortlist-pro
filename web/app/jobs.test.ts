@@ -5,6 +5,9 @@ import {
   age,
   demo,
   scores,
+  attention,
+  sunday,
+  toSubmit,
   stages,
   silent,
   duplicate,
@@ -167,4 +170,32 @@ it("compares resumes without letting a small sample win", () => {
   expect(rows[2]).toMatchObject({ rate: 100, few: true });
   expect(rows[3]).toMatchObject({ sent: 0, rate: 0 });
   expect(none).toMatchObject({ sent: 3, offers: 1 });
+});
+it("finds what needs attention", () => {
+  const make = (id: string, more = {}) => ({ ...fresh(), id, ...more });
+  const list = [
+    make("late", { follow: day(-1) }),
+    make("due today", { follow: day() }),
+    make("closed", { follow: day(-1), status: "Closed" }),
+    make("today", { interview: day(), status: "Interview" }),
+    make("last", { interview: sunday(), status: "Screening" }),
+    make("next week", { interview: day(8), status: "Interview" }),
+    make("past", { interview: day(-1), status: "Interview" }),
+    make("offer", { interview: day(), status: "Offer" }),
+    make("low", { status: "Saved", priority: "Low" }),
+    make("any", { status: "Saved" }),
+    make("high", { status: "Saved", priority: "High" }),
+    make("ready", { status: "Ready to Submit" }),
+    make("quiet", { applied: day(-14) }),
+    make("recent", { applied: day(-13) }),
+  ];
+  const ids = (k: keyof typeof attention) =>
+    list.filter(attention[k].has).map((j) => j.id);
+  expect(ids("overdue")).toEqual(["late"]);
+  expect(ids("interviews")).toEqual(["today", "last"]);
+  expect(ids("offers")).toEqual(["offer"]);
+  expect(ids("silent")).toEqual(["quiet"]);
+  expect(toSubmit(list).map((j) => j.id)).toEqual(["ready", "high", "low", "any"]);
+  expect(new Date(sunday() + "T12:00").getDay()).toBe(0);
+  expect(sunday() >= day()).toBe(true);
 });
