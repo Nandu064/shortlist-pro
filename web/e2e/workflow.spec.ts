@@ -51,6 +51,12 @@ test("new workspace and spreadsheet import", async ({ page }) => {
   await form.getByRole("button", { name: "Save and add another" }).click();
   await expect(page.getByText("Quick One saved")).toBeVisible();
   await expect(form.getByLabel("Company")).toHaveValue("");
+  // A job that was already added is pointed out, but can still be saved.
+  await form.getByLabel("Company").fill("test example");
+  await form.getByLabel("Role").fill("Engineer");
+  await expect(form.getByText("You already added this job.")).toBeVisible();
+  await form.getByLabel("Role").fill("");
+  await expect(form.getByText("You already added this job.")).toBeHidden();
   await form.getByLabel("Company").fill("Quick Two");
   await form.getByText("More details").click();
   await form.getByLabel("Salary / rate").fill("$60/hour");

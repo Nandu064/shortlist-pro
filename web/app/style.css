@@ -580,6 +580,30 @@ legend {
   background: var(--card);
   border-top: 1px solid var(--border);
 }
+.twin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: #fff2cd;
+  color: #5c3e00;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+/* Stays on the page, so screen readers announce the warning when it appears. */
+.twin:empty {
+  position: absolute;
+  padding: 0;
+}
+.twin button {
+  min-height: 34px;
+  flex: none;
+  font-weight: 600;
+  text-decoration: underline;
+}
 /* Above an open form, so it never covers the save buttons. */
 .shell:has(.modal) > .toast {
   top: calc(14px + env(safe-area-inset-top));
