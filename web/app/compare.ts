@@ -18,6 +18,10 @@ const unit =
 const foreign =
   /[€£₹¥]|\b(?:CAD|AUD|NZD|SGD|EUR|GBP|INR|JPY|CNY|CHF|MXN|LPA|lakhs?)\b|\b(?:C|A|CA|AU|NZ|S)\$/i;
 const twice = /\b(?:bi|semi)[ -]?(?:weekly|monthly|annual(?:ly)?)\b|\btwice\b|\bevery (?:other|two|2)\b/i;
+// "monthly bonus" says how often the bonus is paid, not the salary.
+const benefit =
+  /\b(?:hourly|daily|weekly|monthly|quarterly|yearly|annual(?:ly)?)(?: [a-z-]+){0,2}? (?:bonus(?:es)?|stipends?|allowances?|commissions?|benefits?|reimbursements?|housing|equity|stock|incentives?|premiums?|credits?)\b/gi;
+const joins = /[\d$,;()+]|\b(?:plus|and|with|includ\w+|excluding)\b/i;
 export type Pay = { low: number; high: number; hourly: boolean };
 // Pay as dollars a year for full-time work. Null when the text does not say enough.
 export function yearly(written: string): Pay | null {
@@ -34,9 +38,10 @@ export function yearly(written: string): Pay | null {
   const range = next && /^[^\d$,;(]{0,12}?(?:-|–|—|\bto)\s*$/i.test(between);
   const last = range ? next : first;
   const said =
-    text.slice(end(last)).split(/[\d$,;(+]/)[0].match(unit) ||
+    // Only the words next to the amount say how often it is paid.
+    text.slice(end(last)).replace(/^[\s,(]+/, " ").replace(benefit, "+").split(joins)[0].match(unit) ||
     (range && between.match(unit)) ||
-    text.match(/\b(?:hourly|daily|weekly|monthly)\b/i);
+    text.slice(0, first.index).replace(benefit, "+").split(joins).pop()!.match(unit);
   const word = said ? said.slice(1).find(Boolean) || said[0] : "";
   const number = (m: RegExpMatchArray) => +m[2].replace(/,/g, "");
   const thousands = (m: RegExpMatchArray) =>

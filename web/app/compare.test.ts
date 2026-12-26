@@ -23,11 +23,19 @@ it("turns pay into dollars a year", () => {
     ["$120,000 a year, paid monthly", 120000, 120000],
     ["$120,000 paid bi-weekly", 120000, 120000],
     ["Monthly salary of $10,000", 120000, 120000],
+    ["$60 (hourly)", 124800, 124800],
+    // A bonus or allowance has its own timing.
+    ["$120k base + monthly bonus", 120000, 120000],
+    ["$120k with monthly bonus", 120000, 120000],
+    ["$120k, monthly performance bonus", 120000, 120000],
+    ["$120k (weekly meal allowance)", 120000, 120000],
+    ["Monthly bonus and $120k base", 120000, 120000],
+    ["$60/hr plus monthly stipend", 124800, 124800],
   ] as const)
     expect([text, range(text)]).toEqual([text, [low, high]]);
 });
 it("does not guess pay that is unclear", () => {
-  for (const text of ["", "$55", "Competitive", "€60,000", "12 LPA", "CAD 90,000", "C$90,000", "$4,000 bi-weekly", "$2,000 every two weeks", "$120,000 an hour"])
+  for (const text of ["", "$55", "Competitive", "€60,000", "12 LPA", "CAD 90,000", "C$90,000", "$4,000 bi-weekly", "$2,000 every two weeks", "$120,000 an hour", "$500 monthly bonus"])
     expect([text, yearly(text)]).toEqual([text, null]);
 });
 it("counts bonus and stock for one year", () => {
