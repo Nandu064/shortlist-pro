@@ -73,4 +73,15 @@ test("new workspace and spreadsheet import", async ({ page }) => {
   await page.getByRole("button", { name: "Follow up today: Silent Co" }).click();
   await expect(page.locator(".mint")).toContainText("Silent Co");
   await expect(page.getByText("Suggested follow-ups")).toBeHidden();
+  // Several jobs can be moved or deleted together.
+  page.on("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Applications", exact: true }).click();
+  await page.getByLabel("Search applications").fill("Quick");
+  await page.getByLabel("Select all 2 jobs").check();
+  await page.getByLabel("Move selected jobs to").selectOption("Interview");
+  await expect(page.getByText("2 jobs moved to Interview")).toBeVisible();
+  await page.getByLabel("Select Quick One").check();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("tbody")).toContainText("Quick Two");
 });
