@@ -59,28 +59,10 @@ button:disabled {
   gap: 19px;
   min-width: 0;
 }
-.shell {
-  display: grid;
-  grid-template-columns: 216px minmax(0, 1fr);
-}
-.shell.mini {
-  grid-template-columns: 76px minmax(0, 1fr);
-}
-aside {
-  background: var(--card);
-  padding: 22px 14px;
-  border-right: 1px solid var(--border);
-  height: 100vh;
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 35px;
-}
 strong,
 .identity,
 header,
-aside button,
+nav button,
 .row,
 .tools,
 .task,
@@ -100,40 +82,123 @@ strong svg {
   height: 29px;
   stroke-width: 3;
 }
-aside button {
-  width: 100%;
-  padding: 13px;
-  border-radius: 11px;
-  color: var(--muted);
-  font-weight: 600;
-  font-size: 14px;
-  margin: 3px 0;
-}
-aside button:hover,
-aside .selected,
+nav button:hover,
+nav .selected,
 .mint,
 .avatar {
   background: var(--soft);
   color: var(--green);
 }
 em {
-  margin-left: auto;
   font-style: normal;
   font-size: 12px;
 }
-.quiet {
-  margin-top: auto;
+/* The header holds every page on laptops, and a menu button on smaller screens. */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  height: 68px;
+  padding: 0 3.5%;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
 }
-.mini aside span,
-.mini em {
+nav {
+  display: flex;
+  gap: 2px;
+  margin-left: 14px;
+}
+nav button {
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+}
+nav button svg {
+  width: 19px;
+  height: 19px;
+}
+nav em {
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--green);
+  color: var(--card);
+}
+.theme,
+.burger,
+.navtop button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.burger,
+.navtop {
   display: none;
 }
-header {
-  height: 74px;
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+}
+.account {
+  position: relative;
+}
+.account .avatar {
+  width: 42px;
+  height: 42px;
+}
+.accountmenu {
+  position: absolute;
+  right: 0;
+  top: 52px;
+  z-index: 7;
+  width: 250px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 12px 34px #0003;
+}
+.accountmenu > div {
+  padding: 10px 12px 12px;
+  margin-bottom: 6px;
   border-bottom: 1px solid var(--border);
-  padding: 0 3.5%;
-  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.accountmenu button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-weight: 600;
   font-size: 14px;
+}
+.accountmenu button:hover {
+  background: var(--soft);
+}
+.accountmenu svg {
+  width: 19px;
+  color: var(--muted);
+}
+#invites {
+  scroll-margin-top: 90px;
+}
+.card {
+  display: grid;
+  gap: 6px;
+}
+.card select {
+  display: none;
+  background: var(--card);
 }
 .avatar,
 .tile,
@@ -467,8 +532,13 @@ label > * {
 }
 .close {
   position: absolute;
-  right: 22px;
-  top: 25px;
+  right: 12px;
+  top: 14px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
 }
 .toast {
   position: fixed;
@@ -498,7 +568,8 @@ label > * {
   padding: 0;
 }
 .board {
-  grid-template-columns: repeat(7, minmax(205px, 1fr));
+  grid-template-columns: repeat(7, minmax(148px, 1fr));
+  gap: 12px;
   padding-bottom: 24px;
 }
 .lane {
@@ -507,6 +578,18 @@ label > * {
   padding: 13px;
   border-radius: 16px;
   gap: 12px;
+}
+.lane > .row {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.lane .badge {
+  white-space: nowrap;
+}
+.lane b,
+.lane small {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .lane button {
   padding: 15px;
@@ -525,115 +608,24 @@ label > * {
   color: var(--green);
 }
 progress {
-  accent-color: var(--green);
+  appearance: none;
+  display: block;
   width: 100%;
-  height: 14px;
+  height: 12px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--border);
 }
-@media (max-width: 1190px) {
-  .shell {
-    grid-template-columns: 76px minmax(0, 1fr);
-  }
-  aside span,
-  em,
-  .toggle {
-    display: none;
-  }
-  .panel {
-    padding: 17px;
-  }
+progress::-webkit-progress-bar {
+  background: var(--border);
 }
-@media (max-width: 960px) {
-  .overview,
-  .stats {
-    grid-template-columns: 1fr 1fr;
-  }
-  .overview {
-    grid-template-columns: 1fr;
-  }
-  article {
-    padding: 0;
-    border: 0;
-  }
+progress::-webkit-progress-value {
+  background: var(--green);
+  border-radius: 8px;
 }
-@media (max-width: 680px) {
-  .shell,
-  .shell.mini {
-    display: block;
-  }
-  aside {
-    height: auto;
-    position: static;
-    padding: 12px;
-    gap: 10px;
-    border: none;
-  }
-  aside span,
-  .mini aside span {
-    display: inline;
-  }
-  nav {
-    display: flex;
-    overflow: auto;
-  }
-  aside button {
-    width: auto;
-    padding: 9px;
-    gap: 6px;
-  }
-  .quiet {
-    position: absolute;
-    top: 5px;
-    right: 9px;
-  }
-  header {
-    height: 48px;
-  }
-  .content {
-    padding-top: 15px;
-    gap: 14px;
-  }
-  .fields {
-    grid-template-columns: 1fr;
-  }
-  .panel {
-    padding: 14px;
-  }
-  .tile {
-    width: 30px;
-    height: 30px;
-  }
-  .tile svg {
-    width: 18px;
-  }
-  .stats {
-    gap: 13px;
-  }
-  article {
-    gap: 6px;
-  }
-  article b {
-    font-size: 24px;
-  }
-  small {
-    font-size: 12px;
-  }
-  .tools button {
-    padding: 9px;
-    font-size: 12px;
-  }
-  .identity .logo {
-    display: none;
-  }
-  .identity span:last-child,
-  .identity small {
-    max-width: 115px;
-  }
-  .content > .row .tools {
-    gap: 5px;
-  }
-  .tools button svg {
-    display: none;
-  }
+progress::-moz-progress-bar {
+  background: var(--green);
 }
 .google {
   display: flex;
@@ -749,5 +741,285 @@ progress {
 @media (hover: none) {
   .copyable button {
     opacity: 1;
+  }
+}
+/* Bigger tap area than the box itself. */
+.tick {
+  position: relative;
+}
+.tick::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+@media (min-width: 1200px) and (max-width: 1320px) {
+  nav button svg {
+    display: none;
+  }
+}
+/* Phones and iPads: the pages slide in from the left. */
+@media (max-width: 1199px) {
+  .burger {
+    display: grid;
+    margin-left: -10px;
+    color: var(--ink);
+  }
+  .burger svg {
+    width: 25px;
+    height: 25px;
+  }
+  header strong {
+    padding: 0;
+  }
+  nav {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 7;
+    flex-direction: column;
+    gap: 4px;
+    width: min(300px, 84vw);
+    margin: 0;
+    padding: 14px;
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--card);
+    box-shadow: 0 0 40px #0003;
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition:
+      transform 0.2s,
+      visibility 0.2s;
+  }
+  nav.open {
+    transform: none;
+    visibility: visible;
+  }
+  nav > button {
+    gap: 14px;
+    min-height: 48px;
+    padding: 0 14px;
+    font-size: 16px;
+  }
+  nav em {
+    margin-left: auto;
+  }
+  .navtop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding-left: 10px;
+  }
+  .scrim.menu {
+    background: #0f211b70;
+  }
+  .panel {
+    padding: 18px;
+  }
+  .extra {
+    display: none;
+  }
+  .board {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  }
+  .lane {
+    min-height: 150px;
+  }
+  .ghost {
+    min-height: 44px;
+  }
+  .overview {
+    grid-template-columns: 1fr;
+  }
+  /* iPhones zoom in on text boxes smaller than this. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+@media (max-width: 960px) {
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  article {
+    padding: 0;
+    border: 0;
+  }
+}
+@media (max-width: 680px) {
+  header {
+    height: 58px;
+    padding: 0 16px;
+    gap: 8px;
+  }
+  header strong {
+    font-size: 21px;
+    gap: 9px;
+  }
+  .content {
+    width: auto;
+    margin: 0 14px;
+    padding: 18px 0 calc(40px + env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+  .panel {
+    padding: 16px;
+  }
+  .fields {
+    grid-template-columns: 1fr;
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .actions button {
+    min-height: 44px;
+  }
+  .actions button:last-child {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+  /* Other pages keep only "Add application", beside the title. */
+  .actions.few {
+    display: block;
+    width: auto;
+  }
+  .actions.few button:not(:last-child) {
+    display: none;
+  }
+  .tile {
+    width: 38px;
+    height: 38px;
+  }
+  .tile svg {
+    width: 20px;
+  }
+  .stats {
+    gap: 16px 10px;
+  }
+  article {
+    gap: 9px;
+  }
+  article b {
+    font-size: 24px;
+  }
+  .filters input {
+    flex: 1 0 100%;
+  }
+  .filters select {
+    flex: 1;
+  }
+  /* Each job becomes a card instead of a table row. */
+  .jobs,
+  .jobs tbody {
+    display: block;
+    white-space: normal;
+  }
+  .jobs thead {
+    display: none;
+  }
+  .jobs tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .jobs tr:last-child {
+    border: 0;
+  }
+  .jobs td {
+    padding: 0;
+    border: 0;
+  }
+  .jobs td:nth-child(3) {
+    display: flex;
+    gap: 6px;
+    padding-left: 50px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .jobs td:nth-child(4) {
+    text-align: right;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .jobs .identity span:last-child,
+  .jobs .identity small {
+    max-width: none;
+    overflow-wrap: anywhere;
+  }
+  /* Stages stack, so nothing is hidden to the side. */
+  .board {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .lane {
+    min-height: 0;
+  }
+  .lane button {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0 12px;
+    width: 100%;
+    padding: 12px;
+  }
+  .lane button .logo {
+    grid-row: span 2;
+  }
+  .jobs td.none {
+    display: none !important;
+  }
+  .card select {
+    display: block;
+  }
+  .file {
+    flex-wrap: nowrap;
+  }
+  .file a {
+    overflow-wrap: anywhere;
+  }
+  .login form {
+    padding: 26px 20px;
+  }
+  .overlay {
+    display: block;
+  }
+  .modal {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    padding-top: calc(20px + env(safe-area-inset-top));
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .close {
+    position: fixed;
+    top: calc(10px + env(safe-area-inset-top));
+    right: 10px;
+    z-index: 1;
+    background: var(--card);
+  }
+  .toast {
+    width: max-content;
+    max-width: 92vw;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+}
+@media (hover: none) {
+  .card select {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  nav {
+    transition: none !important;
   }
 }

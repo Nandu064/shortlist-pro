@@ -32,7 +32,8 @@ import {
   Download,
   Moon,
   Sun,
-  PanelLeft,
+  Menu,
+  UserPlus,
   LogOut,
   ArrowRight,
   Clock3,
@@ -167,7 +168,7 @@ function App() {
     [note, say] = useState(""),
     [busy, wait] = useState(false),
     [dark, theme] = useState(false),
-    [mini, collapse] = useState(false),
+    [panel, slide] = useState(""), // "menu", "account" or closed
     [join, setJoin] = useState<boolean | null>(null),
     [invite, setInvite] = useState(""),
     [copy, copied] = useState(false),
@@ -211,7 +212,9 @@ function App() {
   }, [note]);
   useEffect(() => {
     function esc(e: KeyboardEvent) {
-      if (e.key === "Escape" && !busy) open("");
+      if (e.key !== "Escape" || busy) return;
+      open("");
+      slide("");
     }
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
@@ -434,6 +437,7 @@ function App() {
     setSource("");
     search("");
     open("");
+    slide("");
   }
   function save(a: Job) {
     change(a.id ? "jobs/" + a.id : "jobs", a.id ? "PUT" : "POST", a);
@@ -469,7 +473,7 @@ function App() {
       <p>No applications match these filters.</p>
     ) : (
       <div className="scroll">
-        <table>
+        <table className="jobs">
           <thead>
             <tr>
               {[
@@ -479,8 +483,10 @@ function App() {
                 ...(all
                   ? ["Applied", "Priority", "Source", "Recruiter", "Salary / rate"]
                   : []),
-              ].map((k) => (
-                <th key={k}>{k}</th>
+              ].map((k, i) => (
+                <th key={k} className={i > 3 ? "extra" : ""}>
+                  {k}
+                </th>
               ))}
             </tr>
           </thead>
@@ -499,7 +505,7 @@ function App() {
                     </button>
                   </td>
                   <td>{badge(a.status)}</td>
-                  <td>
+                  <td className={t || a.status === "Closed" ? "" : "none"}>
                     {t ? (
                       <>
                         {t.name}
@@ -514,10 +520,10 @@ function App() {
                   {all && (
                     <>
                       <td>{fmt(a.applied)}</td>
-                      <td>{a.priority}</td>
-                      <td>{a.source}</td>
-                      <td>{a.recruiter}</td>
-                      <td>{a.salary}</td>
+                      <td className="extra">{a.priority}</td>
+                      <td className="extra">{a.source}</td>
+                      <td className="extra">{a.recruiter}</td>
+                      <td className="extra">{a.salary}</td>
                     </>
                   )}
                 </tr>
@@ -630,20 +636,40 @@ function App() {
     },
   );
   return (
-    <div className={"shell " + (mini ? "mini" : "")}>
-      <aside>
+    <div className="shell">
+      <header>
+        <button
+          className="burger"
+          aria-label="Open menu"
+          aria-expanded={panel === "menu"}
+          onClick={() => slide("menu")}
+        >
+          <Menu />
+        </button>
         <strong>
           <ListChecks />
           <span>Shortlist</span>
         </strong>
-        <nav>
+        {panel && (
+          <div className={"scrim " + panel} onClick={() => slide("")} />
+        )}
+        <nav aria-label="Pages" className={panel === "menu" ? "open" : ""}>
+          <div className="navtop">
+            <strong>
+              <ListChecks />
+              <span>Shortlist</span>
+            </strong>
+            <button aria-label="Close menu" onClick={() => slide("")}>
+              <X />
+            </button>
+          </div>
           {menu.map((m, i) => {
             let Icon = icons[i];
             return (
               <button
                 key={m}
-                title={m}
                 className={page === i ? "selected" : ""}
+                aria-current={page === i ? "page" : undefined}
                 onClick={() => navigate(i)}
               >
                 <Icon />
@@ -656,53 +682,67 @@ function App() {
             );
           })}
         </nav>
+        <div className="grow" />
         <button
-          className="quiet"
-          onClick={() =>
-            run(async () => {
-              await api("logout", "POST");
-              qc.clear();
-              location.reload();
-            })
-          }
+          className="theme"
+          aria-label="Toggle theme"
+          onClick={() => {
+            localStorage.theme = dark ? "light" : "dark";
+            theme(!dark);
+          }}
         >
-          <LogOut />
-          <span>Sign out</span>
+          {dark ? <Sun /> : <Moon />}
         </button>
-      </aside>
-      <main>
-        <header>
-          <button
-            className="toggle"
-            aria-label="Toggle sidebar"
-            onClick={() => collapse(!mini)}
-          >
-            <PanelLeft />
-          </button>
-          <span>Personal workspace</span>
-          <div className="grow" />
-          <button
-            aria-label="Toggle theme"
-            onClick={() => {
-              localStorage.theme = dark ? "light" : "dark";
-              theme(!dark);
-            }}
-          >
-            {dark ? <Sun /> : <Moon />}
-          </button>
+        <div className="account">
           <button
             className="avatar"
-            title={session.name || session.email}
-            aria-label="Your profile"
-            onClick={() => navigate(7)}
+            aria-label="Your account"
+            aria-expanded={panel === "account"}
+            onClick={() => slide(panel === "account" ? "" : "account")}
           >
             {letters(session.name || session.email)}
           </button>
-        </header>
+          {panel === "account" && (
+            <div className="accountmenu">
+              <div>
+                <b>{session.name || "Your account"}</b>
+                <small>{session.email}</small>
+              </div>
+              <button onClick={() => navigate(7)}>
+                <Settings2 /> Profile & settings
+              </button>
+              {session.admin && (
+                <button
+                  onClick={() => {
+                    navigate(7);
+                    setTimeout(() =>
+                      document.getElementById("invites")?.scrollIntoView(),
+                    );
+                  }}
+                >
+                  <UserPlus /> Invite people
+                </button>
+              )}
+              <button
+                onClick={() =>
+                  run(async () => {
+                    await api("logout", "POST");
+                    qc.clear();
+                    location.reload();
+                  })
+                }
+              >
+                <LogOut /> Sign out
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+      <main>
         <div className="content stack">
-          <div className="row">
+          <div className="row title">
             <h1>{page ? menu[page] : "My job search"}</h1>
-            <div className="tools">
+            <div className={"tools actions" + (page > 1 ? " few" : "")}>
               <B variant="outline" onClick={() => open("import")}>
                 <Upload /> Import Excel
               </B>
@@ -851,6 +891,7 @@ function App() {
                 <div className="tools">
                   <B
                     variant="outline"
+                    aria-label="Previous page"
                     disabled={!index}
                     onClick={() => turn(index - 1)}
                   >
@@ -859,6 +900,7 @@ function App() {
                   {index + 1}
                   <B
                     variant="outline"
+                    aria-label="Next page"
                     disabled={(index + 1) * 10 >= matches.length}
                     onClick={() => turn(index + 1)}
                   >
@@ -890,19 +932,35 @@ function App() {
                   {jobs
                     .filter((a) => a.status === s)
                     .map((a) => (
-                      <button
-                        draggable
-                        onDragStart={(e) =>
-                          e.dataTransfer.setData("text/plain", a.id!)
-                        }
-                        className="panel stack text-left"
-                        key={a.id}
-                        onClick={() => show(a)}
-                      >
-                        {initials(a)}
-                        <b>{a.company}</b>
-                        <small>{a.role}</small>
-                      </button>
+                      <div className="card" key={a.id}>
+                        <button
+                          draggable
+                          onDragStart={(e) =>
+                            e.dataTransfer.setData("text/plain", a.id!)
+                          }
+                          className="panel stack text-left"
+                          onClick={() => show(a)}
+                        >
+                          {initials(a)}
+                          <b>{a.company}</b>
+                          <small>{a.role}</small>
+                        </button>
+                        {/* Dragging does not work on touch screens. */}
+                        <select
+                          aria-label={"Move " + a.company + " to"}
+                          value={a.status}
+                          disabled={busy}
+                          onChange={(e) =>
+                            save(moveTo(a, e.target.value as Job["status"]))
+                          }
+                        >
+                          {stages.map((x) => (
+                            <option key={x} value={x}>
+                              {x === s ? "Move to…" : x}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     ))}
                 </div>
               ))}
@@ -1006,7 +1064,7 @@ function App() {
                 }}
               />
               {resumes.map((r) => (
-                <div className="row task" key={r.id}>
+                <div className="row task file" key={r.id}>
                   <div>
                     <a href={"/api/resumes/" + r.id}>
                       {title(r)} <Download />
@@ -1017,6 +1075,7 @@ function App() {
                   </div>
                   <B
                     variant="danger"
+                    aria-label={"Delete " + title(r)}
                     onClick={() =>
                       confirm("Delete this version?") &&
                       change("resumes/" + r.id, "DELETE")
@@ -1189,7 +1248,7 @@ function App() {
                 ))}
               {session.admin && (
                 <>
-                  <h2>Invite people</h2>
+                  <h2 id="invites">Invite people</h2>
                   <p>
                     Make a private link for each person. It lets one person in
                     and stops working after 7 days. Only you can see this.
