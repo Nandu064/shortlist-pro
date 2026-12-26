@@ -93,7 +93,14 @@ em {
   font-style: normal;
   font-size: 12px;
 }
-/* The header holds every page on laptops, and a menu button on smaller screens. */
+/* Laptops keep the pages in a side menu. Smaller screens open it with a button. */
+.shell {
+  --side: 216px;
+  padding-left: var(--side);
+}
+.shell.mini {
+  --side: 76px;
+}
 header {
   position: sticky;
   top: 0;
@@ -104,30 +111,52 @@ header {
   border-bottom: 1px solid var(--border);
 }
 nav {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 7;
   display: flex;
-  gap: 2px;
-  margin-left: 14px;
+  flex-direction: column;
+  gap: 5px;
+  width: var(--side);
+  padding: 14px;
+  overflow-y: auto;
+  background: var(--card);
+  border-right: 1px solid var(--border);
 }
-nav button {
-  gap: 8px;
-  padding: 10px 11px;
-  border-radius: 10px;
+nav > button {
+  gap: 12px;
+  min-height: 46px;
+  padding: 0 13px;
+  border-radius: 11px;
   color: var(--muted);
   font-weight: 600;
   font-size: 14px;
   white-space: nowrap;
+}
+.navtop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-bottom: 18px;
+}
+.mini nav span,
+.mini nav em {
+  display: none;
 }
 nav button svg {
   width: 19px;
   height: 19px;
 }
 nav em {
-  padding: 1px 7px;
+  margin-left: auto;
+  padding: 1px 8px;
   border-radius: 10px;
   background: var(--green);
   color: var(--card);
 }
 .theme,
+.fold,
 .burger,
 .navtop button {
   display: grid;
@@ -137,8 +166,12 @@ nav em {
   border-radius: 10px;
   color: var(--muted);
 }
+.fold {
+  margin-left: -10px;
+}
 .burger,
-.navtop {
+.navtop button,
+header > strong {
   display: none;
 }
 .scrim {
@@ -220,6 +253,7 @@ nav em {
 .content {
   width: 93%;
   max-width: 1440px;
+  container-type: inline-size;
   margin: auto;
   padding: 30px 0 60px;
   gap: 24px;
@@ -509,6 +543,47 @@ label > * {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 13px;
 }
+.sortby {
+  display: none;
+}
+th button {
+  font-weight: inherit;
+  padding: 6px 0;
+}
+th svg {
+  width: 14px;
+  height: 14px;
+}
+fieldset + fieldset {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+legend {
+  float: left;
+  grid-column: 1 / -1;
+  font-weight: 700;
+  font-size: 16px;
+}
+/* Save stays in reach while the form scrolls. */
+.savebar {
+  position: sticky;
+  bottom: -23px;
+  margin: 0 -23px;
+  padding: 12px 23px;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+}
+.toast button {
+  text-decoration: underline;
+  font-weight: 600;
+}
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.modal:focus {
+  outline: none;
+}
 .filters input {
   flex: 1;
   min-width: 180px;
@@ -568,13 +643,13 @@ label > * {
   padding: 0;
 }
 .board {
-  grid-template-columns: repeat(7, minmax(148px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 12px;
   padding-bottom: 24px;
 }
 .lane {
   background: color-mix(in srgb, var(--border) 46%, transparent);
-  min-height: 440px;
+  min-height: 150px;
   padding: 13px;
   border-radius: 16px;
   gap: 12px;
@@ -585,6 +660,25 @@ label > * {
 }
 .lane .badge {
   white-space: nowrap;
+}
+/* All seven stages side by side when they fit without squeezing the names. */
+@container (min-width: 1120px) {
+  .board {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .lane {
+    min-height: 440px;
+    padding: 10px;
+  }
+  .lane .badge {
+    gap: 4px;
+    padding: 6px 7px;
+  }
+}
+@container (max-width: 860px) {
+  .extra {
+    display: none;
+  }
 }
 .lane b,
 .lane small {
@@ -752,13 +846,25 @@ progress::-moz-progress-bar {
   position: absolute;
   inset: -12px;
 }
-@media (min-width: 1200px) and (max-width: 1320px) {
-  nav button svg {
-    display: none;
-  }
-}
 /* Phones and iPads: the pages slide in from the left. */
 @media (max-width: 1199px) {
+  .shell,
+  .shell.mini {
+    padding-left: 0;
+  }
+  .mini nav span,
+  .mini nav em {
+    display: inline;
+  }
+  .fold {
+    display: none;
+  }
+  header > strong {
+    display: flex;
+  }
+  .navtop button {
+    display: grid;
+  }
   .burger {
     display: grid;
     margin-left: -10px;
@@ -772,19 +878,11 @@ progress::-moz-progress-bar {
     padding: 0;
   }
   nav {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 7;
-    flex-direction: column;
-    gap: 4px;
     width: min(300px, 84vw);
-    margin: 0;
-    padding: 14px;
     padding-top: calc(14px + env(safe-area-inset-top));
     padding-bottom: calc(14px + env(safe-area-inset-bottom));
-    overflow-y: auto;
     overscroll-behavior: contain;
-    background: var(--card);
+    border: 0;
     box-shadow: 0 0 40px #0003;
     transform: translateX(-105%);
     visibility: hidden;
@@ -802,30 +900,16 @@ progress::-moz-progress-bar {
     padding: 0 14px;
     font-size: 16px;
   }
-  nav em {
-    margin-left: auto;
-  }
-  .navtop {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12px;
-    padding-left: 10px;
-  }
   .scrim.menu {
     background: #0f211b70;
   }
   .panel {
     padding: 18px;
   }
-  .extra {
-    display: none;
-  }
-  .board {
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  }
-  .lane {
-    min-height: 150px;
+  .savebar {
+    bottom: -18px;
+    margin: 0 -18px;
+    padding: 12px 18px;
   }
   .ghost {
     min-height: 44px;
@@ -913,6 +997,10 @@ progress::-moz-progress-bar {
   .filters select {
     flex: 1;
   }
+  .filters .sortby {
+    display: block;
+    flex-basis: 100%;
+  }
   /* Each job becomes a card instead of a table row. */
   .jobs,
   .jobs tbody {
@@ -945,6 +1033,7 @@ progress::-moz-progress-bar {
     font-size: 13px;
   }
   .jobs td:nth-child(4) {
+    grid-column: 2;
     text-align: right;
     color: var(--muted);
     font-size: 13px;
@@ -999,6 +1088,11 @@ progress::-moz-progress-bar {
     border-radius: 0;
     padding-top: calc(20px + env(safe-area-inset-top));
     padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .savebar {
+    bottom: calc(-28px - env(safe-area-inset-bottom));
+    margin: 0 -16px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   }
   .close {
     position: fixed;

@@ -64,6 +64,24 @@ export const wasSent = (j: Job) =>
   inProgress(j.status) ||
   (j.status === "Closed" &&
     (!!j.applied || /^(rejected|no response)/i.test(j.reason)));
+export const priorities = ["High", "Medium", "Low"];
+export const matches = (j: Job, query: string) => {
+  const text = query.trim().toLowerCase();
+  return keys.some((k) => j[k].toLowerCase().includes(text));
+};
+// "company" sorts up and "-company" sorts down. Empty values always go last.
+export function sorted(list: Job[], sort: string) {
+  if (!sort) return list;
+  const key = sort.replace("-", "") as Key,
+    turn = sort[0] === "-" ? -1 : 1;
+  return [...list].sort((a, b) =>
+    key === "status"
+      ? turn * (stages.indexOf(a.status) - stages.indexOf(b.status))
+      : !a[key] || !b[key]
+        ? Number(!a[key]) - Number(!b[key])
+        : turn * a[key].localeCompare(b[key], undefined, { sensitivity: "base" }),
+  );
+}
 export const normal = (v: unknown) =>
   String(v)
     .toLowerCase()
@@ -117,6 +135,9 @@ export function convert(
     }
     j[k] = s;
   }
+  j.priority =
+    priorities.find((p) => p.toLowerCase() === j.priority.toLowerCase()) ||
+    j.priority;
   const original = j.status,
     stage = readStage(original);
   if (!stage && original) extra.push("Original status " + original);

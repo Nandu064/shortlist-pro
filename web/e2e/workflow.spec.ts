@@ -37,6 +37,9 @@ test("new workspace and spreadsheet import", async ({ page }) => {
     .first()
     .dragTo(page.locator(".lane").nth(5));
   await expect(page.locator(".lane").nth(5)).toContainText("Test Example");
+  // Each page has its own address, so a reload stays on the board.
   await page.reload();
+  await expect(page.locator(".lane").nth(5)).toContainText("Test Example");
+  await page.goto("http://localhost:3000/#overview");
   await expect(page.locator("tbody")).toContainText("Offer");
 });

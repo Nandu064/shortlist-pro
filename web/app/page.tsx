@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -33,6 +33,7 @@ import {
   Moon,
   Sun,
   Menu,
+  PanelLeft,
   UserPlus,
   LogOut,
   ArrowRight,
@@ -44,6 +45,9 @@ import {
   X,
   Trash2,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
+  ChevronsUpDown,
   ChevronLeft,
   CalendarPlus,
   Sparkles,
@@ -62,7 +66,11 @@ import {
   fresh,
   moveTo,
   wasSent,
+  matches,
+  sorted,
+  priorities,
   Job,
+  Key,
 } from "./jobs";
 import Importer, { download } from "./importer";
 type Resume = { id: string; name: string; version: number; updated: number };
@@ -99,6 +107,35 @@ const icons = [
   Mail,
   Settings2,
 ];
+const sections: [string, Key[]][] = [
+  [
+    "Job",
+    ["company", "role", "status", "url", "location", "salary", "source", "visa"],
+  ],
+  [
+    "Dates and next step",
+    ["applied", "interview", "follow", "next", "priority", "fit"],
+  ],
+  ["Contact and resume", ["recruiter", "resume", "resume_file"]],
+  ["Details", ["reason", "description", "notes"]],
+];
+const sorts = {
+  "": "Sort: Latest changes",
+  company: "Company A to Z",
+  "-company": "Company Z to A",
+  status: "Stage, first to last",
+  "-status": "Stage, last to first",
+  "-applied": "Newest applied",
+  applied: "Oldest applied",
+};
+// Each page has its own address, such as /#board.
+const pageAt = () => {
+  const name = location.hash.slice(1).toLowerCase();
+  return Math.max(
+    0,
+    menu.findIndex((m) => m.toLowerCase() === name),
+  );
+};
 const useUI = create<{ page: number; go: (n: number) => void }>((set) => ({
   page: 0,
   go: (page) => set({ page }),
@@ -152,7 +189,7 @@ function tasks(j: Job) {
 }
 export default function Page() {
   let [qc] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    () => new QueryClient({ defaultOptions: { queries: { retry: 2 } } }),
   );
   return (
     <QueryClientProvider client={qc}>
@@ -163,8 +200,11 @@ export default function Page() {
 function App() {
   const qc = useQueryClient(),
     { page, go } = useUI();
-  const [modal, open] = useState(""),
+  const [modal, setModal] = useState(""),
     [j, edit] = useState<Job>(fresh),
+    [before, setBefore] = useState<Job>(j), // the form as it was opened
+    [mini, collapse] = useState(false),
+    [sort, order] = useState(""),
     [note, say] = useState(""),
     [busy, wait] = useState(false),
     [dark, theme] = useState(false),
@@ -178,6 +218,20 @@ function App() {
     [source, setSource] = useState(""),
     [pg, turn] = useState(0),
     [period, range] = useState("Daily");
+  const dialog = useRef<HTMLDivElement>(null),
+    opener = useRef<HTMLElement | null>(null);
+  const unsaved =
+    modal === "job" && keys.some((k) => (j[k] || "") !== (before[k] || ""));
+  function open(name: string) {
+    if (name) opener.current = document.activeElement as HTMLElement;
+    setModal(name);
+  }
+  // Returns false when the person chooses to keep editing.
+  function close() {
+    if (unsaved && !confirm("Discard your unsaved changes?")) return false;
+    open("");
+    return true;
+  }
   const auth = useQuery({ queryKey: ["auth"], queryFn: () => api("session") });
   const session = auth.data;
   const result = useQuery<Data>({
@@ -194,8 +248,7 @@ function App() {
       sessionStorage.invite = code;
       history.replaceState(null, "", location.pathname + location.search);
     }
-    // Opening the link in a tab that already shows the site only changes the hash.
-    window.onhashchange = () => location.reload();
+    go(pageAt());
     const problem = new URLSearchParams(location.search).get("problem");
     if (problem) {
       say(problems[problem] || problems.failed);
@@ -211,14 +264,53 @@ function App() {
     return () => clearTimeout(t);
   }, [note]);
   useEffect(() => {
-    function esc(e: KeyboardEvent) {
-      if (e.key !== "Escape" || busy) return;
-      open("");
-      slide("");
+    document.title = page ? menu[page] + " | Shortlist" : "Shortlist | Job search";
+  }, [page]);
+  // Move into a pop-up when it opens, and back to where the person was after.
+  useEffect(() => {
+    if (!modal) return;
+    const box = dialog.current;
+    (box?.querySelector<HTMLElement>("input, select") || box)?.focus();
+    return () => opener.current?.focus();
+  }, [modal]);
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busy) {
+        if (modal) close();
+        slide("");
+      }
+      if (e.key !== "Tab" || !dialog.current) return;
+      const all = Array.from(
+          dialog.current.querySelectorAll<HTMLElement>(
+            "button, a[href], input, select, textarea",
+          ),
+        ).filter((x) => !x.matches(":disabled")),
+        end = e.shiftKey ? all[0] : all[all.length - 1],
+        at = document.activeElement;
+      if (at !== end && dialog.current.contains(at)) return;
+      e.preventDefault();
+      (e.shiftKey ? all[all.length - 1] : all[0])?.focus();
     }
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [busy]);
+    function moved() {
+      // An invite link opened in this tab only changes the address.
+      if (location.hash.startsWith("#invite=")) return location.reload();
+      const to = pageAt();
+      if (to === page) return;
+      if (modal && !close()) location.hash = menu[page].toLowerCase();
+      else reset(to);
+    }
+    function leave(e: BeforeUnloadEvent) {
+      if (unsaved) e.preventDefault();
+    }
+    window.addEventListener("keydown", key);
+    window.addEventListener("hashchange", moved);
+    window.addEventListener("beforeunload", leave);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("hashchange", moved);
+      window.removeEventListener("beforeunload", leave);
+    };
+  });
   async function run(fn: () => Promise<unknown>, msg = "") {
     if (busy) return;
     wait(true);
@@ -244,12 +336,21 @@ function App() {
       open("");
     }, msg);
   }
-  const notice = (note || busy) && (
+  const lost = auth.error || result.error;
+  const notice = (note || busy || lost) && (
     <div role="status" className="toast">
-      {busy ? "Working…" : note}
+      {busy
+        ? "Working…"
+        : note || (
+            <>
+              Connection lost or session expired. Trying again…{" "}
+              <button onClick={() => location.reload()}>Reload</button>
+            </>
+          )}
     </div>
   );
-  if (auth.error || result.error)
+  // A failed refresh keeps the page, so nothing being typed is lost.
+  if (lost && (!session || (session.active && !session.locked && !result.data)))
     return (
       <center className="mt-24">
         Connection lost or session expired.{" "}
@@ -418,19 +519,29 @@ function App() {
   const start = day(-((new Date().getDay() + 6) % 7)),
     n = sent.filter((x) => x.applied >= start && x.applied <= day()).length,
     pct = Math.round((100 * n) / data.goal);
-  const matches = jobs.filter(
-    (a) =>
-      (!stage || a.status === stage) &&
-      (!source || source === a.source) &&
-      keys.some((k) => a[k].toLowerCase().includes(q.toLowerCase())),
-  );
-  const index = Math.max(0, Math.min(pg, Math.ceil(matches.length / 10) - 1));
+  const found = sorted(
+      jobs.filter(
+        (a) =>
+          (!stage || a.status === stage) &&
+          (!source || source === a.source) &&
+          matches(a, q),
+      ),
+      sort,
+    ),
+    pages = Math.ceil(found.length / 10),
+    index = Math.max(0, Math.min(pg, pages - 1));
   function show(a: Job = fresh()) {
     edit(a);
+    setBefore(a);
     answer("");
     open("job");
   }
   function navigate(i: number) {
+    if (i !== page) location.hash = menu[i].toLowerCase();
+    reset(i);
+  }
+  function reset(i: number) {
+    if (i !== page) scrollTo(0, 0);
     go(i);
     turn(0);
     filter("");
@@ -483,11 +594,47 @@ function App() {
                 ...(all
                   ? ["Applied", "Priority", "Source", "Recruiter", "Salary / rate"]
                   : []),
-              ].map((k, i) => (
-                <th key={k} className={i > 3 ? "extra" : ""}>
-                  {k}
-                </th>
-              ))}
+              ].map((k, i) => {
+                const by = all && ["company", "status", "", "applied"][i],
+                  on = by && sort.replace("-", "") === by;
+                // Dates start with the newest, the others from the top.
+                const [first, second] =
+                  by === "applied" ? ["-applied", "applied"] : [by, "-" + by];
+                return (
+                  <th
+                    key={k}
+                    className={i > 3 ? "extra" : ""}
+                    aria-sort={
+                      on
+                        ? sort[0] === "-"
+                          ? "descending"
+                          : "ascending"
+                        : undefined
+                    }
+                  >
+                    {by ? (
+                      <button
+                        title={"Sort by " + k.toLowerCase()}
+                        onClick={() => {
+                          order((sort === first ? second : first) as string);
+                          turn(0);
+                        }}
+                      >
+                        {k}{" "}
+                        {!on ? (
+                          <ChevronsUpDown />
+                        ) : sort[0] === "-" ? (
+                          <ChevronDown />
+                        ) : (
+                          <ChevronUp />
+                        )}
+                      </button>
+                    ) : (
+                      k
+                    )}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -519,11 +666,14 @@ function App() {
                   </td>
                   {all && (
                     <>
-                      <td>{fmt(a.applied)}</td>
-                      <td className="extra">{a.priority}</td>
-                      <td className="extra">{a.source}</td>
-                      <td className="extra">{a.recruiter}</td>
-                      <td className="extra">{a.salary}</td>
+                      <td>{fmt(a.applied) || "–"}</td>
+                      {(["priority", "source", "recruiter", "salary"] as const).map(
+                        (k) => (
+                          <td key={k} className="extra">
+                            {a[k] || "–"}
+                          </td>
+                        ),
+                      )}
                     </>
                   )}
                 </tr>
@@ -540,7 +690,7 @@ function App() {
         <div className="task" key={a.id + k}>
           <button
             className="tick"
-            aria-label="Complete task"
+            aria-label={"Complete: " + name + " · " + a.company}
             title="Complete and clear this date"
             onClick={() => save({ ...a, [k]: "" })}
           >
@@ -636,8 +786,8 @@ function App() {
     },
   );
   return (
-    <div className="shell">
-      <header>
+    <div className={"shell" + (mini ? " mini" : "")}>
+      <header inert={!!modal}>
         <button
           className="burger"
           aria-label="Open menu"
@@ -645,6 +795,14 @@ function App() {
           onClick={() => slide("menu")}
         >
           <Menu />
+        </button>
+        <button
+          className="fold"
+          aria-label="Fold side menu"
+          aria-pressed={mini}
+          onClick={() => collapse(!mini)}
+        >
+          <PanelLeft />
         </button>
         <strong>
           <ListChecks />
@@ -668,6 +826,7 @@ function App() {
             return (
               <button
                 key={m}
+                title={m}
                 className={page === i ? "selected" : ""}
                 aria-current={page === i ? "page" : undefined}
                 onClick={() => navigate(i)}
@@ -676,7 +835,9 @@ function App() {
                 <span>{m}</span>
                 {((i === 3 && due.length > 0) ||
                   (i === 6 && inbox.length > 0)) && (
-                  <em>{i === 3 ? due.length : inbox.length}</em>
+                  <em title={i === 3 ? "Due today or overdue" : "New"}>
+                    {i === 3 ? due.length + " due" : inbox.length + " new"}
+                  </em>
                 )}
               </button>
             );
@@ -738,7 +899,7 @@ function App() {
           )}
         </div>
       </header>
-      <main>
+      <main inert={!!modal || panel === "menu"}>
         <div className="content stack">
           <div className="row title">
             <h1>{page ? menu[page] : "My job search"}</h1>
@@ -783,7 +944,15 @@ function App() {
                 <section className="panel stack">
                   <div className="row">
                     <h2>Recent applications</h2>
-                    <B variant="ghost" onClick={() => navigate(1)}>
+                    <B
+                      variant="ghost"
+                      onClick={() => {
+                        navigate(1);
+                        setTimeout(() =>
+                          document.getElementById("search")?.focus(),
+                        );
+                      }}
+                    >
                       <Search /> Search
                     </B>
                   </div>
@@ -852,6 +1021,8 @@ function App() {
             <section className="panel stack">
               <div className="tools filters">
                 <input
+                  id="search"
+                  aria-label="Search applications"
                   placeholder="Search jobs, contacts, notes…"
                   value={q}
                   onChange={(e) => {
@@ -872,6 +1043,11 @@ function App() {
                 ].map(([value, set, options, label]: any) => (
                   <select
                     key={label}
+                    aria-label={
+                      label === "All stages"
+                        ? "Filter by stage"
+                        : "Filter by source"
+                    }
                     value={value}
                     onChange={(e) => {
                       set(e.target.value);
@@ -884,11 +1060,29 @@ function App() {
                     ))}
                   </select>
                 ))}
+                {/* Phones have no column headings to press. */}
+                <select
+                  className="sortby"
+                  aria-label="Sort applications"
+                  value={sort}
+                  onChange={(e) => {
+                    order(e.target.value);
+                    turn(0);
+                  }}
+                >
+                  {Object.entries(sorts).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
               </div>
-              {table(matches.slice(index * 10, index * 10 + 10), true)}
+              {table(found.slice(index * 10, index * 10 + 10), true)}
               <div className="row">
-                <p>{matches.length} jobs</p>
-                <div className="tools">
+                <p role="status">
+                  {found.length} {found.length === 1 ? "job" : "jobs"}
+                </p>
+                {pages > 1 && <div className="tools">
                   <B
                     variant="outline"
                     aria-label="Previous page"
@@ -897,16 +1091,16 @@ function App() {
                   >
                     <ChevronLeft />
                   </B>
-                  {index + 1}
+                  Page {index + 1} of {pages}
                   <B
                     variant="outline"
                     aria-label="Next page"
-                    disabled={(index + 1) * 10 >= matches.length}
+                    disabled={index + 1 >= pages}
                     onClick={() => turn(index + 1)}
                   >
                     <ChevronRight />
                   </B>
-                </div>
+                </div>}
               </div>
             </section>
           )}
@@ -969,7 +1163,14 @@ function App() {
           {page === 3 && (
             <section className="panel stack">
               <h2>Interviews & follow-ups</h2>
-              <p>Check a task to clear its date. Overdue tasks appear first.</p>
+              <p>
+                {agenda.length > 0 &&
+                  agenda.length +
+                    (agenda.length === 1 ? " task, " : " tasks, ") +
+                    due.length +
+                    " due today or overdue. "}
+                Check a task to clear its date. Overdue tasks appear first.
+              </p>
               {schedule(agenda)}
             </section>
           )}
@@ -980,6 +1181,7 @@ function App() {
                   <h2>Applications over time</h2>
                   <select
                     className="w-auto!"
+                    aria-label="Time period"
                     value={period}
                     onChange={(e) => range(e.target.value)}
                   >
@@ -990,10 +1192,31 @@ function App() {
                 </div>
                 <ResponsiveContainer height={265} width="100%">
                   <AreaChart data={trend}>
-                    <CartesianGrid vertical={false} strokeDasharray="4 4" />
-                    <XAxis dataKey="date" fontSize={12} />
-                    <YAxis allowDecimals={false} width={30} />
-                    <Tooltip contentStyle={{ color: "#173e30" }} />
+                    <CartesianGrid
+                      vertical={false}
+                      strokeDasharray="4 4"
+                      stroke="var(--border)"
+                    />
+                    <XAxis
+                      dataKey="date"
+                      fontSize={12}
+                      stroke="var(--muted)"
+                      tick={{ fill: "var(--muted)" }}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      width={30}
+                      stroke="var(--muted)"
+                      tick={{ fill: "var(--muted)" }}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        background: "var(--card)",
+                        borderColor: "var(--border)",
+                        borderRadius: 10,
+                      }}
+                      itemStyle={{ color: "var(--ink)" }}
+                    />
                     <Area
                       dataKey="Applications"
                       stroke="#129863"
@@ -1017,7 +1240,11 @@ function App() {
                           {s}
                           <b>{count}</b>
                         </div>
-                        <progress max={sent.length || 1} value={count} />
+                        <progress
+                          aria-label={s}
+                          max={sent.length || 1}
+                          value={count}
+                        />
                       </div>
                     );
                   })}
@@ -1090,7 +1317,9 @@ function App() {
           {page === 6 && (
             <section className="panel stack">
               <h2>Recruiter inbox</h2>
-              {!session.google ? (
+              {!session.google && !session.configured ? (
+                <p>Gmail suggestions are not available on this site yet.</p>
+              ) : !session.google ? (
                 <B onClick={() => navigate(7)}>Set up Google access</B>
               ) : (
                 <>
@@ -1106,6 +1335,7 @@ function App() {
                       <small>{m.sender}</small>
                       {badge(m.stage)}
                       <select
+                        aria-label={"Review with an application: " + m.subject}
                         defaultValue=""
                         onChange={(e) => {
                           let a = jobs.find((x) => x.id === e.target.value);
@@ -1333,16 +1563,13 @@ function App() {
                   Connect Gmail and Calendar <ArrowUpRight />
                 </a>
               ) : (
-                <p>
-                  Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env to
-                  connect.
-                </p>
+                <p>Not available on this site yet.</p>
               )}
               <h3>AI assistant</h3>
               <p>
                 {session.ai
                   ? "Enabled. Open a saved application for AI tools."
-                  : "Set OPENAI_API_KEY in .env and restart to enable AI tools."}
+                  : "Not available on this site yet. Everything else works without it."}
               </p>
               <h3>Personal workspace</h3>
               <p>
@@ -1401,11 +1628,26 @@ function App() {
       </main>
       {modal && (
         <div className="overlay">
-          <div role="dialog" aria-modal className="panel stack modal">
+          <div
+            ref={dialog}
+            role="dialog"
+            aria-modal
+            aria-label={
+              modal === "job"
+                ? j.id
+                  ? "Edit application"
+                  : "Add application"
+                : modal === "goal"
+                  ? "Weekly goal"
+                  : "Import applications"
+            }
+            tabIndex={-1}
+            className="panel stack modal"
+          >
             <button
               className="close"
               aria-label="Close"
-              onClick={() => open("")}
+              onClick={close}
             >
               <X />
             </button>
@@ -1446,8 +1688,12 @@ function App() {
                     save(j);
                   }}
                 >
-                  <div className="fields">
-                    {keys.map((k) => {
+                  {sections.map(([name, list]) => (
+                  <fieldset className="fields" key={name}>
+                    <legend>{name}</legend>
+                    {list.filter(
+                      (k) => k !== "reason" || j.status === "Closed" || j.reason,
+                    ).map((k) => {
                       const props = {
                         value: j[k],
                         onChange: (
@@ -1467,7 +1713,11 @@ function App() {
                               : ""
                           }
                         >
-                          {k === "resume" ? "Resume version" : labels[k]}
+                          {k === "resume"
+                            ? "Resume version"
+                            : k === "fit"
+                              ? "Fit score (0 to 100)"
+                              : labels[k]}
                           {k === "status" ? (
                             <select
                               {...props}
@@ -1486,11 +1736,33 @@ function App() {
                                 </option>
                               ))}
                             </select>
+                          ) : k === "priority" ? (
+                            <select {...props}>
+                              <option value="">Not set</option>
+                              {/* Keep other words that came from a spreadsheet. */}
+                              {Array.from(
+                                new Set([...priorities, before[k]]),
+                              )
+                                .filter(Boolean)
+                                .map((s) => (
+                                  <option key={s}>{s}</option>
+                                ))}
+                            </select>
                           ) : ["description", "notes"].includes(k) ? (
                             <textarea rows={3} {...props} />
                           ) : (
                             <input
                               required={k === "company"}
+                              {...(k === "fit" && {
+                                inputMode: "numeric",
+                                placeholder: "How well you match, 100 is best",
+                                title: "A whole number from 0 to 100",
+                                // Older values such as 8/10 stay until changed.
+                                pattern:
+                                  j.fit === before.fit
+                                    ? undefined
+                                    : "100|[0-9]{1,2}",
+                              })}
                               type={
                                 dates.includes(k)
                                   ? "date"
@@ -1504,8 +1776,9 @@ function App() {
                         </label>
                       );
                     })}
-                  </div>
-                  <div className="row">
+                  </fieldset>
+                  ))}
+                  <div className="row savebar">
                     <B disabled={busy}>Save application</B>
                     {j.url.match(/^https?:\/\//) && (
                       <a href={j.url} target="_blank" rel="noreferrer">
@@ -1526,15 +1799,14 @@ function App() {
                     )}
                   </div>
                 </form>
-                {j.id && (
+                {j.id && session.ai && (
                   <>
                     <h3>
                       <Sparkles /> AI assistant
                     </h3>
                     <p>
-                      {session.ai
-                        ? "Save edits first. Running a tool sends the saved company, role, job description and linked resume text to OpenAI."
-                        : "Configure OpenAI in Settings to use these tools."}
+                      Save edits first. Running a tool sends the saved company,
+                      role, job description and linked resume text to OpenAI.
                     </p>
                     <div className="tools">
                       {[
@@ -1546,7 +1818,7 @@ function App() {
                         <B
                           variant="outline"
                           key={name}
-                          disabled={!session.ai || busy}
+                          disabled={busy}
                           onClick={() =>
                             run(async () =>
                               answer(
@@ -1568,6 +1840,10 @@ function App() {
                       ))}
                     </div>
                     <div className="whitespace-pre-wrap">{ai}</div>
+                  </>
+                )}
+                {j.id && (
+                  <>
                     <h3>Activity history</h3>
                     {events
                       .filter((e) => e.job === j.id)

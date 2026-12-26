@@ -1,5 +1,15 @@
 import { it, expect } from "vitest";
-import { convert, day, demo, fresh, Key, moveTo, wasSent } from "./jobs";
+import {
+  convert,
+  day,
+  demo,
+  fresh,
+  Key,
+  matches,
+  moveTo,
+  sorted,
+  wasSent,
+} from "./jobs";
 it("normalizes stages and dates", () => {
   let j = convert(["A", "rejected", new Date(2026, 0, 8)], {
     company: 0,
@@ -57,4 +67,25 @@ it("counts only submitted jobs as applications", () => {
   expect(wasSent({ ...j, status: "Ready to Submit" })).toBe(false);
   expect(wasSent({ ...j, status: "Closed" })).toBe(false);
   expect(wasSent({ ...j, status: "Closed", reason: "No Response" })).toBe(true);
+});
+it("ignores extra spaces and capitals when searching", () => {
+  const found = (q: string) => demo().filter((j) => matches(j, q)).length;
+  expect([" STRIPE ", "stripe", "   ", "", "Frontend", "zzz"].map(found)).toEqual(
+    [1, 1, 6, 6, 2, 0],
+  );
+});
+it("sorts by company, stage and date with empty dates last", () => {
+  const list = [
+    { ...fresh(), company: "beta", status: "Offer", applied: "" },
+    { ...fresh(), company: "Alpha", status: "Applied", applied: "2026-01-02" },
+    { ...fresh(), company: "Cat", status: "Saved", applied: "2026-03-04" },
+  ];
+  const order = (s: string) => sorted(list, s).map((j) => j.company[0]).join("");
+  expect(["", "company", "-company", "status", "applied", "-applied"].map(order))
+    .toEqual(["bAC", "AbC", "CbA", "CAb", "ACb", "CAb"]);
+});
+it("tidies priority words from a spreadsheet", () => {
+  const read = (p: string) =>
+    from([], ["A", p], { company: 0, priority: 1 }).priority;
+  expect(["HIGH", "low", "P1"].map(read)).toEqual(["High", "Low", "P1"]);
 });
