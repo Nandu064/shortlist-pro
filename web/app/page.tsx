@@ -216,6 +216,12 @@ function App() {
     [sort, order] = useState(""),
     [note, say] = useState(""),
     [busy, wait] = useState(false),
+    // What the last message can undo.
+    [past, remember] = useState({
+      note: "",
+      jobs: [] as Job[],
+      events: [] as Data["event"],
+    }),
     [dark, theme] = useState(false),
     [panel, slide] = useState(""), // "menu", "account" or closed
     [join, setJoin] = useState<boolean | null>(null),
@@ -270,7 +276,7 @@ function App() {
   }, [dark]);
   useEffect(() => {
     if (!note) return;
-    let t = setTimeout(() => say(""), note.length > 60 ? 12000 : 5500);
+    let t = setTimeout(() => say(""), note.length > 60 ? 12000 : past.jobs.length ? 10000 : 5500);
     return () => clearTimeout(t);
   }, [note]);
   useEffect(() => {
@@ -321,12 +327,24 @@ function App() {
       window.removeEventListener("beforeunload", leave);
     };
   });
-  async function run(fn: () => Promise<unknown>, msg = "") {
+  // "touched" holds the jobs about to change, so the message can offer Undo.
+  async function run(
+    fn: () => Promise<unknown>,
+    msg = "",
+    touched: Job[] = [],
+  ) {
     if (busy) return;
+    const ids = touched.map((a) => a.id!),
+      old = {
+        note: msg,
+        jobs: result.data?.job.filter((a) => ids.includes(a.id!)) || [],
+        events: result.data?.event.filter((e) => ids.includes(e.job)) || [],
+      };
     wait(true);
     say("");
     try {
       await fn();
+      remember(old);
       if (msg) say(msg);
       await qc.invalidateQueries();
     } catch (e) {
@@ -340,18 +358,35 @@ function App() {
     method = "POST",
     body?: unknown,
     msg = "Saved",
+    touched: Job[] = [],
   ) {
-    return run(async () => {
-      await api(path, method, body);
-      open("");
-    }, msg);
+    return run(
+      async () => {
+        await api(path, method, body);
+        open("");
+      },
+      msg,
+      touched,
+    );
   }
+  const undoable = !!note && note === past.note && !!past.jobs.length;
   const lost = auth.error || result.error;
   const notice = (note || busy || lost) && (
     <div role="status" className="toast">
       {busy
         ? "Working…"
-        : note || (
+        : undoable ? (
+            <>
+              {note}{" "}
+              <button
+                onClick={() =>
+                  change("jobs/restore", "POST", past, "Change undone")
+                }
+              >
+                Undo
+              </button>
+            </>
+          ) : note || (
             <>
               Connection lost or session expired. Trying again…{" "}
               <button onClick={() => location.reload()}>Reload</button>
@@ -564,10 +599,14 @@ function App() {
   // Asks first, then changes every chosen job in one go.
   function together(question: string, msg: string, fn: () => Promise<unknown>) {
     if (!confirm(question)) return;
-    run(async () => {
-      await fn();
-      pick([]);
-    }, msg);
+    run(
+      async () => {
+        await fn();
+        pick([]);
+      },
+      msg,
+      chosen,
+    );
   }
   function show(a: Job = fresh()) {
     edit(a);
@@ -608,7 +647,9 @@ function App() {
     slide("");
   }
   function save(a: Job) {
-    return change(a.id ? "jobs/" + a.id : "jobs", a.id ? "PUT" : "POST", a);
+    return a.id
+      ? change("jobs/" + a.id, "PUT", a, "Saved", [a])
+      : change("jobs", "POST", a);
   }
   function saveAndAdd() {
     return run(async () => {
@@ -904,6 +945,7 @@ function App() {
                     "PUT",
                     { ...a, follow: day() },
                     "Added to today’s priorities",
+                    [a],
                   )
                 }
               >
@@ -920,6 +962,7 @@ function App() {
                     "PUT",
                     { ...a, nudged: day() },
                     "Hidden for now",
+                    [a],
                   )
                 }
               >
@@ -1464,7 +1507,7 @@ function App() {
                     disabled={busy}
                     onClick={() =>
                       together(
-                        "Delete " + count(chosen) + "? This cannot be undone.",
+                        "Delete " + count(chosen) + "?",
                         count(chosen) + " deleted",
                         () =>
                           api(
@@ -2140,7 +2183,7 @@ function App() {
                         variant="danger"
                         onClick={() =>
                           confirm("Delete application and its history?") &&
-                          change("jobs/" + j.id, "DELETE", undefined, "Deleted")
+                          change("jobs/" + j.id, "DELETE", undefined, "Deleted", [j])
                         }
                       >
                         <Trash2 /> Delete

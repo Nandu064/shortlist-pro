@@ -298,6 +298,51 @@ def test_several_jobs_change_together(client):
     assert {e["job"] for e in d["event"]} == {c["id"]}
 
 
+def test_undo(client):
+    a, b = [
+        client.post("/api/jobs", json={"company": n, "status": "Applied"}).json()
+        for n in "AB"
+    ]
+    path = "/api/jobs/" + a["id"]
+    client.put(path, json={**a, "status": "Screening", "follow": "2026-12-20"})
+
+    def seen():
+        d = client.get("/api/data").json()
+        history = [(e["job"], e["label"], e["updated"]) for e in d["event"]]
+        return d["job"], sorted(history, key=str)
+
+    def past(*ids):
+        d = client.get("/api/data").json()
+        return {
+            "jobs": [j for j in d["job"] if j["id"] in ids],
+            "events": [e for e in d["event"] if e["job"] in ids],
+        }
+
+    before, old = seen(), past(a["id"])
+    # A wrong move leaves no trace, so it cannot count as an offer later.
+    client.put(path, json={**a, "status": "Offer", "follow": ""})
+    assert client.post("/api/jobs/restore", json=old).is_success
+    assert seen() == before
+
+    # Deleted jobs come back with their history.
+    both = past(a["id"], b["id"])
+    client.post("/api/jobs/delete", json=[a["id"], b["id"]])
+    assert seen() == ([], [])
+    assert client.post("/api/jobs/restore", json=both).is_success
+    assert seen() == before
+
+    # Someone else's job cannot be replaced, deleted or given a history.
+    with TestClient(main.app, headers={"x-shortlist": "1"}) as other:
+        assert join(other, "other@example.com").is_success
+        assert other.post("/api/jobs/restore", json=both).status_code == 404
+        only = {"jobs": [], "events": both["events"]}
+        assert other.post("/api/jobs/restore", json=only).is_success
+        assert other.get("/api/data").json()["event"] == []
+    assert seen() == before
+    odd = {"jobs": [{**a, "id": "goal-me"}], "events": []}
+    assert client.post("/api/jobs/restore", json=odd).status_code == 422
+
+
 def test_accounts_cannot_reach_each_other(client, monkeypatch):
     mine = client.post("/api/jobs", json={"company": "Mine"}).json()
     cv = client.post(

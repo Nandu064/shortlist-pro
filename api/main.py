@@ -1,6 +1,6 @@
 import os, io, time, hashlib, secrets, base64, json, re, urllib.parse, zipfile
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 from datetime import date, datetime
 from typing import Annotated, Literal
 import sqlalchemy as sa
@@ -627,6 +627,56 @@ def update_many(items: list[SavedJob], s: Session = DB):
     for j in items:
         d = j.clean()
         rewrite(s, get(s, d.pop("id")), d)
+    s.commit()
+
+
+class PastJob(SavedJob):
+    updated: float
+
+
+class PastEvent(BaseModel):
+    id: str
+    job: str
+    label: str
+    updated: float
+
+
+class Past(BaseModel):
+    jobs: list[PastJob]
+    events: list[PastEvent]
+
+
+@app.post("/api/jobs/restore")
+def restore(past: Past, s: Session = DB):
+    """Undo: put jobs back exactly as they were, with their history.
+
+    A mistaken move must leave no trace, because Analytics reads the history.
+    """
+    names = {}
+    for j in past.jobs:
+        d = j.clean()
+        id, updated = d.pop("id"), d.pop("updated")
+        names[id] = d["company"]
+        a = s.get(Record, id)
+        if a:
+            a = get(s, id)
+            a.data, a.updated = d, updated
+        else:
+            try:
+                UUID(id)
+            except ValueError:
+                raise HTTPException(422, "Could not undo")
+            s.add(Record(id=id, kind="job", data=d, updated=updated))
+    kept = {e.id for e in past.events}
+    for a in records(s, "event"):
+        if a.id in kept:
+            kept.remove(a.id)
+        elif a.data["job"] in names:
+            s.delete(a)
+    for e in past.events:
+        if e.id in kept and e.job in names:
+            data = {"job": e.job, "label": e.label, "company": names[e.job]}
+            s.add(Record(kind="event", data=data, updated=e.updated))
     s.commit()
 
 
