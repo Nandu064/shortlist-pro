@@ -27,12 +27,13 @@ Track applications, plan follow-ups, manage resume versions and see what is work
 - **Seven-stage pipeline.** Saved, Ready to Submit, Applied, Screening, Interview, Offer and Closed, as a searchable table or a drag-and-drop board.
 - **Daily plan.** The first page shows today's interviews, follow-ups and saved jobs to submit, starting with those that close soon, and counts what needs attention.
 - **Quick Add.** Log a job with five fields, add several in a row, and get a warning when a job was already added.
+- **Save from any website.** A bookmark button opens the form with the page title and link, and a pasted job description suggests the details.
 - **Follow-up suggestions.** Applications with no reply are suggested for a follow-up after a number of days you choose.
 - **Bulk actions and undo.** Move, export or delete several jobs together, and undo a move, a completed task or a delete.
 - **Saved filters.** Keep a search, filters and order under a name, on every device.
 - **Excel and CSV import.** Choose the sheet and header row, map the columns and preview before saving. Importing the same file again updates existing jobs instead of duplicating them, and never overwrites your edits.
 - **Schedule.** Interviews and follow-ups in one list, with overdue items first.
-- **Analytics.** Applications over time, a stage funnel, response rates by source and role, the usual wait for a reply, and a comparison of resumes.
+- **Analytics.** Applications over time and per day, a stage funnel, response rates by source and role, the usual wait for a reply, and a comparison of resumes.
 - **Resume library.** Upload PDF, DOCX or TXT files, keep versions, and link each job to the resume you sent.
 - **Excel export.** Download every job as a spreadsheet at any time.
 - **Continue with Google.** Optional sign-in that asks only for a name and email address.

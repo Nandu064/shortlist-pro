@@ -17,6 +17,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import {
+  Bookmark,
   Copy,
   LayoutDashboard,
   BriefcaseBusiness,
@@ -91,7 +92,7 @@ import {
 } from "./jobs";
 import Importer, { download } from "./importer";
 import { useAsk } from "./ask";
-import { describe } from "./describe";
+import { describe, fromPage } from "./describe";
 import { About, Intro } from "./welcome";
 type Resume = { id: string; name: string; version: number; updated: number };
 type View = {
@@ -316,9 +317,12 @@ function App({ visitor }: { visitor?: Session }) {
   useEffect(() => {
     theme(localStorage.theme === "dark");
     // An invite link looks like /#invite=code. Remember it until it is needed.
-    const code = new URLSearchParams(location.hash.slice(1)).get("invite");
-    if (code) {
-      sessionStorage.invite = code;
+    const link = new URLSearchParams(location.hash.slice(1)),
+      code = link.get("invite");
+    // The bookmark button opens /#save=title&url=address. It waits for sign-in.
+    if (link.has("save")) sessionStorage.save = link;
+    if (code) sessionStorage.invite = code;
+    if (code || link.has("save")) {
       history.replaceState(null, "", location.pathname + location.search);
     }
     if (sessionStorage.invite) setJoin(true);
@@ -343,6 +347,18 @@ function App({ visitor }: { visitor?: Session }) {
     if (inside)
       document.title = page ? menu[page] + " | Shortlist" : "Shortlist | Job search";
   }, [page, inside]);
+  // Fill the form from a page saved with the bookmark button. Nothing is stored
+  // until the person saves it.
+  const loaded = !!result.data;
+  useEffect(() => {
+    if (!loaded || !sessionStorage.save) return;
+    const page = new URLSearchParams(sessionStorage.save);
+    sessionStorage.removeItem("save");
+    show({
+      ...moveTo(fresh(), "Saved"),
+      ...fromPage(page.get("save") || "", page.get("url") || ""),
+    });
+  }, [loaded]);
   // Move into a pop-up when it opens, and back to where the person was after.
   useEffect(() => {
     if (!modal) return;
@@ -375,7 +391,7 @@ function App({ visitor }: { visitor?: Session }) {
     }
     function moved() {
       // An invite link opened in this tab only changes the address.
-      if (location.hash.startsWith("#invite=")) return location.reload();
+      if (/^#(invite|save)=/.test(location.hash)) return location.reload();
       const to = pageAt();
       if (to === page) return;
       cancel();
@@ -2412,6 +2428,32 @@ function App({ visitor }: { visitor?: Session }) {
                     Connect Google sign-in
                   </GoogleButton>
                 ))}
+              <h2>Save jobs from other websites</h2>
+              <p>
+                Drag this button to your bookmarks bar. On a job page, press it
+                to open Add application with the title and link filled in. You
+                check it and save it yourself.
+              </p>
+              <a
+                className="bookmark"
+                // React refuses this kind of link, so it is set directly.
+                ref={(a) =>
+                  a?.setAttribute(
+                    "href",
+                    `javascript:(()=>{open('${location.origin}/#save='+encodeURIComponent(document.title.slice(0,300))+'&url='+encodeURIComponent(location.href),'_blank','noopener')})()`,
+                  )
+                }
+                onClick={(e) => {
+                  e.preventDefault();
+                  say("Drag this button to your bookmarks bar, then press it on a job page.");
+                }}
+              >
+                <Bookmark /> Save to Shortlist
+              </a>
+              <p>
+                To show the bookmarks bar, press Ctrl+Shift+B, or ⌘+Shift+B on a
+                Mac. This works best on a laptop.
+              </p>
               {session.admin && (
                 <>
                   <h2 id="invites">Invite people</h2>
