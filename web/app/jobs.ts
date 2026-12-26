@@ -12,6 +12,7 @@ export const labels = {
   role: "Role",
   status: "Status",
   applied: "Date applied",
+  deadline: "Closing date",
   interview: "Interview date",
   follow: "Follow-up",
   next: "Next action",
@@ -32,7 +33,7 @@ export const labels = {
 export type Key = keyof typeof labels;
 export type Job = Record<Key, string> & { id?: string; furthest?: string; nudged?: string };
 export const keys = Object.keys(labels) as Key[];
-export const dates = ["applied", "interview", "follow"];
+export const dates = ["applied", "deadline", "interview", "follow"];
 export const iso = (d: Date) =>
   [
     d.getFullYear(),
@@ -75,6 +76,19 @@ export const fresh = () =>
     applied: day(),
   }) as Job;
 const beforeApplying = (s: string) => stages.indexOf(s) < 2;
+// How long a job that is not sent yet stays open. Only the last week is worth a mention.
+export function closes(j: Job) {
+  if (!beforeApplying(j.status) || !j.deadline) return "";
+  const left = -since(j.deadline);
+  if (left < 0) return "Closing date passed";
+  if (left > 7) return "";
+  return left === 0
+    ? "Closes today"
+    : left === 1
+      ? "Closes tomorrow"
+      : "Closes in " + left + " days";
+}
+export const expired = (j: Job) => closes(j) === "Closing date passed";
 const inProgress = (s: string) => !beforeApplying(s) && s !== "Closed";
 // Changing stage keeps the applied date honest: only a submitted job gets one.
 export function moveTo(j: Job, status: string): Job {
@@ -152,9 +166,13 @@ export const attention = {
     name: "Offers to decide",
     has: (j: Job) => j.status === "Offer",
   },
+  closing: {
+    name: "Closing within a week",
+    has: (j: Job) => !!closes(j) && !expired(j),
+  },
   submit: {
     name: "Saved jobs to submit",
-    has: (j: Job) => beforeApplying(j.status),
+    has: (j: Job) => beforeApplying(j.status) && !expired(j),
   },
   silent: {
     name: "No reply for 14 days or more",
@@ -163,12 +181,15 @@ export const attention = {
   },
 };
 export type Focus = keyof typeof attention;
-// Saved jobs to send next: ready ones first, then by priority.
+// Saved jobs to send next: those that close soon, then ready ones, then by priority.
 export const toSubmit = (list: Job[]) =>
   list
     .filter(attention.submit.has)
     .sort(
       (a, b) =>
+        (closes(a) ? a.deadline : "9").localeCompare(
+          closes(b) ? b.deadline : "9",
+        ) ||
         stages.indexOf(b.status) - stages.indexOf(a.status) ||
         rank(a.priority) - rank(b.priority),
     );
@@ -281,6 +302,7 @@ export const aliases: Partial<Record<Key, string[]>> = {
   company: ["employer", "companyname", "client", "organization"],
   role: ["title", "jobtitle", "jobrole", "position", "job"],
   applied: ["date", "applicationdate", "applieddate", "appliedon", "applied"],
+  deadline: ["deadline", "applyby", "applicationdeadline", "closeson"],
   follow: ["followupdate", "nextfollowup", "nextactiondate"],
   next: ["nextstep"],
   fit: ["fit"],

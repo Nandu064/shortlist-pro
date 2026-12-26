@@ -81,6 +81,7 @@ import {
   middle,
   percent,
   attention,
+  closes,
   toSubmit,
   Focus,
   priorities,
@@ -142,7 +143,7 @@ const sections: [string, Key[]][] = [
   ],
   [
     "Dates and next step",
-    ["applied", "interview", "follow", "next", "priority", "fit"],
+    ["applied", "deadline", "interview", "follow", "next", "priority", "fit"],
   ],
   ["Contact and resume", ["recruiter", "resume"]],
   ["Details", ["reason", "description", "notes"]],
@@ -912,6 +913,9 @@ function App({ visitor }: { visitor?: Session }) {
                   <td>
                     {badge(a.status)}
                     {age(a) && <small className="age">{age(a)}</small>}
+                    {closes(a) && (
+                      <small className="age late">{closes(a)}</small>
+                    )}
                   </td>
                   <td className={t || a.status === "Closed" ? "" : "none"}>
                     {t ? (
@@ -1572,7 +1576,11 @@ function App({ visitor }: { visitor?: Session }) {
                         >
                           <b>Submit application · {a.company}</b>
                           <small>
-                            {[a.role, a.priority && a.priority + " priority"]
+                            {[
+                              a.role,
+                              closes(a),
+                              a.priority && a.priority + " priority",
+                            ]
                               .filter(Boolean)
                               .join(" · ")}
                           </small>
@@ -1961,7 +1969,7 @@ function App({ visitor }: { visitor?: Session }) {
                           {initials(a)}
                           <b>{a.company}</b>
                           <small>
-                            {[a.role, age(a)].filter(Boolean).join(" · ")}
+                            {[a.role, age(a), closes(a)].filter(Boolean).join(" · ")}
                           </small>
                         </button>
                         {/* Dragging does not work on touch screens. */}

@@ -574,6 +574,7 @@ class Job(BaseModel):
         "Closed",
     ] = "Saved"
     applied: str = ""
+    deadline: str = ""  # the last day to apply
     interview: str = ""
     follow: str = ""
     nudged: str = ""  # when a follow-up was last done or put off
@@ -596,7 +597,7 @@ class Job(BaseModel):
         d = self.model_dump()
         d["company"] = self.company.strip()
         check(d["company"], "Company required")
-        for k in ("applied", "interview", "follow", "nudged"):
+        for k in ("applied", "deadline", "interview", "follow", "nudged"):
             if d[k]:
                 try:
                     d[k] = date.fromisoformat(d[k]).isoformat()
@@ -633,7 +634,7 @@ def create(j: Job, s: Session = DB):
 
 
 def rewrite(s, a, d):
-    diff = [k for k in d if k != "nudged" and d[k] != a.data.get(k)]
+    diff = [k for k in d if k != "nudged" and d[k] != a.data.get(k, "")]
     if diff:
         event(
             s,
