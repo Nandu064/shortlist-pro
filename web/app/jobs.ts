@@ -69,6 +69,46 @@ export const matches = (j: Job, query: string) => {
   const text = query.trim().toLowerCase();
   return keys.some((k) => j[k].toLowerCase().includes(text));
 };
+const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+const employer = (s: string) =>
+  plain(s).replace(/,?\s(inc|llc|ltd|corp)\.?$/, "");
+const tracking =
+  /^(utm_.*|gclid|fbclid|msclkid|ref|refid|trackingid|trk|src|source|gh_src|lever-source)$/i;
+// The same posting is often shared with different tracking added to its link.
+function posting(link: string) {
+  try {
+    const u = new URL(link.trim());
+    if (!/^https?:$/.test(u.protocol)) return "";
+    const rest = [...u.searchParams].filter(([k]) => !tracking.test(k)).sort();
+    const path = u.pathname.replace(/\/+$/, "");
+    // A bare address such as a careers home page is not one job.
+    if (!path && !rest.length && !u.hash) return "";
+    return (
+      u.host.replace(/^www\./, "") +
+      path +
+      "?" +
+      new URLSearchParams(rest) +
+      u.hash
+    );
+  } catch {
+    return "";
+  }
+}
+// Another job with the same link, or the same company and role.
+export function duplicate(j: Job, list: Job[]) {
+  const link = posting(j.url),
+    company = employer(j.company),
+    role = plain(j.role);
+  return list.find(
+    (x) =>
+      x.id !== j.id &&
+      ((link && link === posting(x.url)) ||
+        (company &&
+          role &&
+          company === employer(x.company) &&
+          role === plain(x.role))),
+  );
+}
 // "company" sorts up and "-company" sorts down. Empty values always go last.
 export function sorted(list: Job[], sort: string) {
   if (!sort) return list;

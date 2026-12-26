@@ -67,6 +67,7 @@ import {
   wasSent,
   matches,
   sorted,
+  duplicate,
   priorities,
   Job,
   Key,
@@ -538,6 +539,24 @@ function App() {
     setBefore(a);
     answer("");
     open("job");
+  }
+  // An older deliberate repeat stays quiet until its details change.
+  const twin =
+    modal === "job" &&
+    (!j.id ||
+      (["company", "role", "url"] as const).some((k) => j[k] !== before[k]))
+      ? duplicate(j, jobs)
+      : undefined;
+  function openTwin(a: Job) {
+    if (!confirm("Discard this form and open the job you already have?"))
+      return;
+    const from = opener.current;
+    show(a);
+    opener.current = from;
+    setTimeout(() => {
+      dialog.current?.scrollTo(0, 0);
+      dialog.current?.querySelector("input")?.focus();
+    });
   }
   function navigate(i: number) {
     if (i !== page) location.hash = menu[i].toLowerCase();
@@ -1829,6 +1848,20 @@ function App() {
                     )}
                   </fieldset>
                   <div className="row savebar">
+                    <div role="status" className="twin">
+                      {twin && (
+                        <>
+                          <span>
+                            <b>You already added this job.</b> {twin.company}
+                            {twin.role && " · " + twin.role}, {twin.status}
+                            {twin.applied && ", applied " + fmt(twin.applied)}
+                          </span>
+                          <button type="button" onClick={() => openTwin(twin)}>
+                            Open it
+                          </button>
+                        </>
+                      )}
+                    </div>
                     <div className="tools">
                       <B disabled={busy}>Save application</B>
                       {!j.id && (

@@ -3,6 +3,7 @@ import {
   convert,
   day,
   demo,
+  duplicate,
   fresh,
   Key,
   matches,
@@ -88,4 +89,23 @@ it("tidies priority words from a spreadsheet", () => {
   const read = (p: string) =>
     from([], ["A", p], { company: 0, priority: 1 }).priority;
   expect(["HIGH", "low", "P1"].map(read)).toEqual(["High", "Low", "P1"]);
+});
+it("finds a job that was already added", () => {
+  const url = "https://www.example.com/jobs/view?gh_jid=12&utm_source=mail";
+  const list = [
+    { ...fresh(), id: "a", company: "Stripe, Inc.", role: "Frontend Engineer" },
+    { ...fresh(), id: "b", company: "Acme", role: "C++ Developer", url },
+    { ...fresh(), id: "c", company: "Bare", url: "https://example.com/" },
+  ];
+  const find = (j: object) => duplicate({ ...fresh(), ...j }, list)?.id;
+  expect(find({ company: " stripe ", role: "frontend  engineer" })).toBe("a");
+  expect(find({ company: "Stripe", role: "Backend Engineer" })).toBe(undefined);
+  expect(find({ company: "Stripe" })).toBe(undefined);
+  expect(find({ company: "Acme", role: "C Developer" })).toBe(undefined);
+  const link = (url: string) => find({ company: "Other", url });
+  expect(link("https://example.com/jobs/view/?ref=x&gh_jid=12")).toBe("b");
+  expect(link("https://example.com/jobs/view?gh_jid=13")).toBe(undefined);
+  expect(link("https://example.com")).toBe(undefined);
+  expect(link("not a link")).toBe(undefined);
+  expect(duplicate(list[0], list)).toBe(undefined);
 });
