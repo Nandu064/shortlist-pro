@@ -1,0 +1,1195 @@
+"use client";
+import { useEffect, useState } from "react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { create } from "zustand";
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  CartesianGrid,
+} from "recharts";
+import {
+  ListChecks,
+  LayoutDashboard,
+  BriefcaseBusiness,
+  Columns3,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Files,
+  Mail,
+  Settings2,
+  Plus,
+  Upload,
+  Download,
+  Moon,
+  Sun,
+  PanelLeft,
+  LogOut,
+  ArrowRight,
+  Clock3,
+  Trophy,
+  Send,
+  Check,
+  Search,
+  X,
+  Trash2,
+  ChevronRight,
+  ChevronLeft,
+  CalendarPlus,
+  Sparkles,
+  ArrowUpRight,
+} from "lucide-react";
+import { Button as B } from "./button";
+import { api } from "./api";
+import {
+  demo,
+  day,
+  dates,
+  labels,
+  stages,
+  keys,
+  fresh,
+  moveTo,
+  wasSent,
+  Job,
+} from "./jobs";
+import Importer, { download } from "./importer";
+type Resume = { id: string; name: string; version: number; updated: number };
+type Data = {
+  job: Job[];
+  resume: Resume[];
+  goal: number;
+  event: { id: string; job: string; label: string; updated: number }[];
+  inbox: {
+    id: string;
+    subject: string;
+    sender: string;
+    stage: string;
+    hidden: boolean;
+  }[];
+};
+const menu = [
+  "Overview",
+  "Applications",
+  "Board",
+  "Schedule",
+  "Analytics",
+  "Resumes",
+  "Inbox",
+  "Settings",
+];
+const icons = [
+  LayoutDashboard,
+  BriefcaseBusiness,
+  Columns3,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Files,
+  Mail,
+  Settings2,
+];
+const useUI = create<{ page: number; go: (n: number) => void }>((set) => ({
+  page: 0,
+  go: (page) => set({ page }),
+}));
+const fmt = (d: string) =>
+  !d
+    ? ""
+    : d === day()
+      ? "Today"
+      : d === day(1)
+        ? "Tomorrow"
+        : new Date(d + "T12:00").toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: d.slice(0, 4) === day().slice(0, 4) ? undefined : "numeric",
+          });
+const title = (r: Resume) => r.name + " · v" + r.version;
+const badge = (s: string) => (
+  <span className={"badge " + s.split(" ")[0].toLowerCase()}>{s}</span>
+);
+const initials = (j: Job) => (
+  <span className={"logo l" + (j.company.charCodeAt(0) % 6)}>
+    {j.company[0].toUpperCase()}
+  </span>
+);
+function tasks(j: Job) {
+  return (["interview", "follow"] as const)
+    .filter(
+      (k) =>
+        j.status !== "Closed" &&
+        j[k] &&
+        (k === "follow" || j.status !== "Offer"),
+    )
+    .map((k) => ({
+      j,
+      k,
+      date: j[k],
+      name:
+        k === "follow"
+          ? j.next || "Follow up"
+          : j.status === "Screening"
+            ? "Screening call"
+            : "Interview",
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+export default function Page() {
+  let [qc] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  return (
+    <QueryClientProvider client={qc}>
+      <App />
+    </QueryClientProvider>
+  );
+}
+function App() {
+  const qc = useQueryClient(),
+    { page, go } = useUI();
+  const [modal, open] = useState(""),
+    [j, edit] = useState<Job>(fresh),
+    [note, say] = useState(""),
+    [busy, wait] = useState(false),
+    [dark, theme] = useState(false),
+    [mini, collapse] = useState(false),
+    [ai, answer] = useState(""),
+    [q, search] = useState(""),
+    [stage, filter] = useState(""),
+    [source, setSource] = useState(""),
+    [pg, turn] = useState(0),
+    [period, range] = useState("Daily");
+  const auth = useQuery({ queryKey: ["auth"], queryFn: () => api("session") });
+  const session = auth.data;
+  const result = useQuery<Data>({
+    queryKey: ["data"],
+    queryFn: () => api("data"),
+    enabled: !!session?.active,
+    refetchInterval: 60000,
+  });
+  useEffect(() => {
+    theme(localStorage.theme === "dark");
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, [dark]);
+  useEffect(() => {
+    if (!note) return;
+    let t = setTimeout(() => say(""), 5500);
+    return () => clearTimeout(t);
+  }, [note]);
+  useEffect(() => {
+    function esc(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busy) open("");
+    }
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [busy]);
+  async function run(fn: () => Promise<unknown>, msg = "") {
+    if (busy) return;
+    wait(true);
+    say("");
+    try {
+      await fn();
+      if (msg) say(msg);
+      await qc.invalidateQueries();
+    } catch (e) {
+      say((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  function change(
+    path: string,
+    method = "POST",
+    body?: unknown,
+    msg = "Saved",
+  ) {
+    return run(async () => {
+      await api(path, method, body);
+      open("");
+    }, msg);
+  }
+  const notice = (note || busy) && (
+    <div role="status" className="toast">
+      {busy ? "Working…" : note}
+    </div>
+  );
+  if (auth.error || result.error)
+    return (
+      <center className="mt-24">
+        Connection lost or session expired.{" "}
+        <B onClick={() => location.reload()}>Reload</B>
+      </center>
+    );
+  if (!session || (session.active && !result.data))
+    return <center className="mt-24">Opening Shortlist…</center>;
+  if (!session.active)
+    return (
+      <div className="login">
+        <form
+          className="panel stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            let password = new FormData(e.currentTarget).get("password");
+            run(async () => {
+              await api("login", "POST", {
+                password,
+                setup: !session.registered,
+              });
+              qc.removeQueries({ queryKey: ["data"] });
+            });
+          }}
+        >
+          <strong>
+            <ListChecks /> Shortlist
+          </strong>
+          <h1>{session.registered ? "Welcome back" : "Your job search"}</h1>
+          <p>
+            {session.registered
+              ? "Sign in to your personal workspace."
+              : "Create your workspace password to get started. Keep it somewhere safe."}
+          </p>
+          <label>
+            Password
+            <input
+              name="password"
+              required
+              minLength={10}
+              type="password"
+              placeholder="At least 10 characters"
+            />
+          </label>
+          <B disabled={busy}>
+            {session.registered ? "Sign in" : "Create workspace"} <ArrowRight />
+          </B>
+          {session.google && (
+            <a href="/api/google/login">Sign in with Google</a>
+          )}
+        </form>
+        {notice}
+      </div>
+    );
+  const data = result.data!,
+    jobs = data.job,
+    resumes = data.resume,
+    events = data.event,
+    inbox = data.inbox.filter((i) => !i.hidden);
+  const sent = jobs.filter(
+      (a) => wasSent(a) || (a.status === "Closed" && reached(a, "Applied")),
+    ),
+    agenda = jobs.flatMap(tasks).sort((a, b) => a.date.localeCompare(b.date)),
+    due = agenda.filter((t) => t.date <= day());
+  const start = day(-((new Date().getDay() + 6) % 7)),
+    n = sent.filter((x) => x.applied >= start && x.applied <= day()).length,
+    pct = Math.round((100 * n) / data.goal);
+  const matches = jobs.filter(
+    (a) =>
+      (!stage || a.status === stage) &&
+      (!source || source === a.source) &&
+      keys.some((k) => a[k].toLowerCase().includes(q.toLowerCase())),
+  );
+  const index = Math.max(0, Math.min(pg, Math.ceil(matches.length / 10) - 1));
+  function show(a: Job = fresh()) {
+    edit(a);
+    answer("");
+    open("job");
+  }
+  function navigate(i: number) {
+    go(i);
+    turn(0);
+    filter("");
+    setSource("");
+    search("");
+    open("");
+  }
+  function save(a: Job) {
+    change(a.id ? "jobs/" + a.id : "jobs", a.id ? "PUT" : "POST", a);
+  }
+  function add(items: Job[]) {
+    run(async () => {
+      const r = await api("import", "POST", items);
+      navigate(1);
+      say(
+        r.added +
+          " added · " +
+          r.updated +
+          " updated · " +
+          r.duplicates +
+          " unchanged",
+      );
+    });
+  }
+  const empty = (
+    <div className="empty">
+      <BriefcaseBusiness />
+      <h3>Start with your applications</h3>
+      <p>Import your Excel tracker or add a job above.</p>
+      <B variant="outline" onClick={() => add(demo())}>
+        Add 6 example jobs
+      </B>
+    </div>
+  );
+  function table(list: Job[], all = false) {
+    return !jobs.length ? (
+      empty
+    ) : !list.length ? (
+      <p>No applications match these filters.</p>
+    ) : (
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              {[
+                "Company & role",
+                "Stage",
+                "Next step",
+                ...(all
+                  ? ["Applied", "Priority", "Source", "Recruiter", "Salary / rate"]
+                  : []),
+              ].map((k) => (
+                <th key={k}>{k}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((a) => {
+              let t = tasks(a)[0];
+              return (
+                <tr key={a.id} onClick={() => show(a)}>
+                  <td>
+                    <button className="identity" onClick={() => show(a)}>
+                      {initials(a)}
+                      <span>
+                        {a.company}
+                        <small>{a.role || "Role unspecified"}</small>
+                      </span>
+                    </button>
+                  </td>
+                  <td>{badge(a.status)}</td>
+                  <td>
+                    {t ? (
+                      <>
+                        {t.name}
+                        <small>{fmt(t.date)}</small>
+                      </>
+                    ) : a.status === "Closed" ? (
+                      "Archived"
+                    ) : (
+                      "–"
+                    )}
+                  </td>
+                  {all && (
+                    <>
+                      <td>{fmt(a.applied)}</td>
+                      <td>{a.priority}</td>
+                      <td>{a.source}</td>
+                      <td>{a.recruiter}</td>
+                      <td>{a.salary}</td>
+                    </>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  function schedule(list: typeof agenda) {
+    return list.length ? (
+      list.map(({ j: a, k, name, date }) => (
+        <div className="task" key={a.id + k}>
+          <button
+            className="tick"
+            aria-label="Complete task"
+            title="Complete and clear this date"
+            onClick={() => save({ ...a, [k]: "" })}
+          >
+            <Check />
+          </button>
+          <button className="grow text-left" onClick={() => show(a)}>
+            <b>
+              {name} · {a.company}
+            </b>
+            <small className={date < day() ? "late" : ""}>
+              {fmt(date)} · {a.role}
+            </small>
+          </button>
+          {session.google && k === "interview" && (
+            <B
+              variant="ghost"
+              title="Add to Google Calendar"
+              onClick={() =>
+                change(
+                  "calendar/" + a.id,
+                  "POST",
+                  undefined,
+                  "Added to Google Calendar",
+                )
+              }
+            >
+              <CalendarPlus />
+            </B>
+          )}
+        </div>
+      ))
+    ) : (
+      <p>
+        All caught up. Add an interview or follow-up date to a job to see it
+        here.
+      </p>
+    );
+  }
+  const stats = [
+    sent.length,
+    jobs.filter((a) => a.status === "Applied").length,
+    jobs.filter((a) => ["Screening", "Interview"].includes(a.status)).length,
+    jobs.filter((a) => a.status === "Offer").length,
+  ];
+  function reached(a: Job, stage: string) {
+    const later = stages.slice(stages.indexOf(stage), stages.indexOf("Closed"));
+    return (
+      later.includes(a.status) ||
+      events.some(
+        (e) =>
+          e.job === a.id &&
+          later.some((st) => e.label.endsWith(" " + st)),
+      )
+    );
+  }
+  function comparison(group: Job[]) {
+    let count = group.filter((a) => reached(a, "Interview")).length;
+    return group.length
+      ? count +
+          " of " +
+          group.length +
+          " interviewed or offered · " +
+          Math.round((100 * count) / group.length) +
+          "%"
+      : "No submissions";
+  }
+  const trend = Array.from(
+    { length: period === "Daily" ? 14 : period === "Weekly" ? 8 : 6 },
+    (_, i) => {
+      let d = new Date(),
+        start = "",
+        end = "";
+      if (period === "Monthly") {
+        d.setDate(1);
+        d.setMonth(d.getMonth() + i - 5);
+        start =
+          d.getFullYear() +
+          "-" +
+          String(d.getMonth() + 1).padStart(2, "0") +
+          "-01";
+        end = start.slice(0, 8) + "31";
+      } else {
+        let offset =
+          period === "Daily" ? i - 13 : (i - 7) * 7 - ((d.getDay() + 6) % 7);
+        start = day(offset);
+        end = day(offset + (period === "Daily" ? 0 : 6));
+      }
+      return {
+        date: fmt(start),
+        Applications: sent.filter((a) => a.applied >= start && a.applied <= end)
+          .length,
+      };
+    },
+  );
+  return (
+    <div className={"shell " + (mini ? "mini" : "")}>
+      <aside>
+        <strong>
+          <ListChecks />
+          <span>Shortlist</span>
+        </strong>
+        <nav>
+          {menu.map((m, i) => {
+            let Icon = icons[i];
+            return (
+              <button
+                key={m}
+                title={m}
+                className={page === i ? "selected" : ""}
+                onClick={() => navigate(i)}
+              >
+                <Icon />
+                <span>{m}</span>
+                {((i === 3 && due.length > 0) ||
+                  (i === 6 && inbox.length > 0)) && (
+                  <em>{i === 3 ? due.length : inbox.length}</em>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+        <button
+          className="quiet"
+          onClick={() =>
+            run(async () => {
+              await api("logout", "POST");
+              qc.clear();
+              location.reload();
+            })
+          }
+        >
+          <LogOut />
+          <span>Sign out</span>
+        </button>
+      </aside>
+      <main>
+        <header>
+          <button
+            className="toggle"
+            aria-label="Toggle sidebar"
+            onClick={() => collapse(!mini)}
+          >
+            <PanelLeft />
+          </button>
+          <span>Personal workspace</span>
+          <div className="grow" />
+          <button
+            aria-label="Toggle theme"
+            onClick={() => {
+              localStorage.theme = dark ? "light" : "dark";
+              theme(!dark);
+            }}
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
+          <div className="avatar">HY</div>
+        </header>
+        <div className="content stack">
+          <div className="row">
+            <h1>{page ? menu[page] : "My job search"}</h1>
+            <div className="tools">
+              <B variant="outline" onClick={() => open("import")}>
+                <Upload /> Import Excel
+              </B>
+              <B variant="outline" onClick={() => download(jobs)}>
+                <Download /> Export
+              </B>
+              <B onClick={() => show()}>
+                <Plus /> Add application
+              </B>
+            </div>
+          </div>
+          {page === 0 && (
+            <>
+              <div className="panel stats">
+                {[
+                  "Total applications",
+                  "Awaiting reply",
+                  "Interviewing",
+                  "Offers",
+                ].map((s, i) => {
+                  let Icon = [BriefcaseBusiness, Clock3, CalendarDays, Trophy][
+                    i
+                  ];
+                  return (
+                    <article key={s}>
+                      <span className={"tile s" + [3, 2, 1, 4][i]}>
+                        <Icon />
+                      </span>
+                      <div>
+                        <small>{s}</small>
+                        <b>{stats[i]}</b>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="overview">
+                <section className="panel stack">
+                  <div className="row">
+                    <h2>Recent applications</h2>
+                    <B variant="ghost" onClick={() => navigate(1)}>
+                      <Search /> Search
+                    </B>
+                  </div>
+                  {table(jobs.slice(0, 6))}
+                  {!!jobs.length && (
+                    <B
+                      className="self-start"
+                      variant="ghost"
+                      onClick={() => navigate(1)}
+                    >
+                      View all applications <ArrowRight />
+                    </B>
+                  )}
+                </section>
+                <div className="stack">
+                  <section className="panel mint stack">
+                    <div className="row">
+                      <h2>Today’s priorities</h2>
+                      <Send />
+                    </div>
+                    <div>{schedule(due.slice(0, 4))}</div>
+                    <B
+                      variant="ghost"
+                      className="self-start"
+                      onClick={() => navigate(3)}
+                    >
+                      See schedule <ArrowRight />
+                    </B>
+                  </section>
+                  <section className="panel stack">
+                    <div className="row">
+                      <h2>Weekly goal</h2>
+                      <B variant="ghost" onClick={() => open("goal")}>
+                        Edit
+                      </B>
+                    </div>
+                    <div className="flex gap-5 items-center">
+                      <div
+                        className="goalring"
+                        style={{
+                          background:
+                            "conic-gradient(var(--green) " +
+                            Math.min(pct, 100) +
+                            "%,var(--soft) 0)",
+                        }}
+                      >
+                        <b>{pct}%</b>
+                      </div>
+                      <div>
+                        <b>
+                          {n} of {data.goal} applications
+                        </b>
+                        <small>
+                          {n >= data.goal
+                            ? "Goal reached!"
+                            : data.goal - n + " more to go"}
+                        </small>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </>
+          )}
+          {page === 1 && (
+            <section className="panel stack">
+              <div className="tools filters">
+                <input
+                  placeholder="Search jobs, contacts, notes…"
+                  value={q}
+                  onChange={(e) => {
+                    search(e.target.value);
+                    turn(0);
+                  }}
+                />
+                {[
+                  [stage, filter, stages, "All stages"],
+                  [
+                    source,
+                    setSource,
+                    Array.from(
+                      new Set(jobs.map((a) => a.source).filter(Boolean)),
+                    ),
+                    "All sources",
+                  ],
+                ].map(([value, set, options, label]: any) => (
+                  <select
+                    key={label}
+                    value={value}
+                    onChange={(e) => {
+                      set(e.target.value);
+                      turn(0);
+                    }}
+                  >
+                    <option value="">{label}</option>
+                    {options.map((s: string) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                ))}
+              </div>
+              {table(matches.slice(index * 10, index * 10 + 10), true)}
+              <div className="row">
+                <p>{matches.length} jobs</p>
+                <div className="tools">
+                  <B
+                    variant="outline"
+                    disabled={!index}
+                    onClick={() => turn(index - 1)}
+                  >
+                    <ChevronLeft />
+                  </B>
+                  {index + 1}
+                  <B
+                    variant="outline"
+                    disabled={(index + 1) * 10 >= matches.length}
+                    onClick={() => turn(index + 1)}
+                  >
+                    <ChevronRight />
+                  </B>
+                </div>
+              </div>
+            </section>
+          )}
+          {page === 2 && (
+            <div className="board">
+              {stages.map((s) => (
+                <div
+                  className="lane stack"
+                  key={s}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    let a = jobs.find(
+                      (x) => x.id === e.dataTransfer.getData("text/plain"),
+                    );
+                    if (a && a.status !== s) save(moveTo(a, s));
+                  }}
+                >
+                  <div className="row">
+                    {badge(s)}
+                    {jobs.filter((a) => a.status === s).length}
+                  </div>
+                  {jobs
+                    .filter((a) => a.status === s)
+                    .map((a) => (
+                      <button
+                        draggable
+                        onDragStart={(e) =>
+                          e.dataTransfer.setData("text/plain", a.id!)
+                        }
+                        className="panel stack text-left"
+                        key={a.id}
+                        onClick={() => show(a)}
+                      >
+                        {initials(a)}
+                        <b>{a.company}</b>
+                        <small>{a.role}</small>
+                      </button>
+                    ))}
+                </div>
+              ))}
+            </div>
+          )}
+          {page === 3 && (
+            <section className="panel stack">
+              <h2>Interviews & follow-ups</h2>
+              <p>Check a task to clear its date. Overdue tasks appear first.</p>
+              {schedule(agenda)}
+            </section>
+          )}
+          {page === 4 && (
+            <>
+              <section className="panel stack">
+                <div className="row">
+                  <h2>Applications over time</h2>
+                  <select
+                    className="w-auto!"
+                    value={period}
+                    onChange={(e) => range(e.target.value)}
+                  >
+                    {["Daily", "Weekly", "Monthly"].map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+                <ResponsiveContainer height={265} width="100%">
+                  <AreaChart data={trend}>
+                    <CartesianGrid vertical={false} strokeDasharray="4 4" />
+                    <XAxis dataKey="date" fontSize={12} />
+                    <YAxis allowDecimals={false} width={30} />
+                    <Tooltip contentStyle={{ color: "#173e30" }} />
+                    <Area
+                      dataKey="Applications"
+                      stroke="#129863"
+                      fill="#62cc99"
+                      fillOpacity={0.23}
+                      strokeWidth={3}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </section>
+              <div className="overview">
+                <section className="panel stack">
+                  <h2>Application funnel</h2>
+                  {stages.slice(2, 6).map((s, i) => {
+                    let count = i
+                      ? sent.filter((a) => reached(a, s)).length
+                      : sent.length;
+                    return (
+                      <div key={s}>
+                        <div className="row">
+                          {s}
+                          <b>{count}</b>
+                        </div>
+                        <progress max={sent.length || 1} value={count} />
+                      </div>
+                    );
+                  })}
+                  <p>
+                    Includes later stages and recorded history. Closed jobs
+                    imported without a Furthest Stage count as applications only.
+                  </p>
+                </section>
+                <section className="panel stack">
+                  <h2>By source</h2>
+                  {Array.from(new Set(sent.map((a) => a.source))).map((s) => (
+                    <div key={s}>
+                      <b>{s || "Unspecified"}</b>
+                      <p>{comparison(sent.filter((a) => a.source === s))}</p>
+                    </div>
+                  ))}
+                </section>
+              </div>
+            </>
+          )}
+          {page === 5 && (
+            <section className="panel stack">
+              <h2>Resume library</h2>
+              <p>
+                Upload PDF, DOCX or TXT up to 5 MB. Uploading the same name
+                creates a new version. Jobs with a matching Resume file link
+                themselves, or select a version when editing a job.
+              </p>
+              <input
+                type="file"
+                accept=".pdf,.docx,.txt"
+                multiple
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || []);
+                  if (!files.length) return;
+                  run(async () => {
+                    for (const f of files) {
+                      const fd = new FormData();
+                      fd.append("file", f);
+                      await api("resumes", "POST", fd);
+                    }
+                  }, "Saved");
+                  e.target.value = "";
+                }}
+              />
+              {resumes.map((r) => (
+                <div className="row task" key={r.id}>
+                  <div>
+                    <a href={"/api/resumes/" + r.id}>
+                      {title(r)} <Download />
+                    </a>
+                    <small>
+                      {comparison(sent.filter((a) => a.resume === r.id))}
+                    </small>
+                  </div>
+                  <B
+                    variant="danger"
+                    onClick={() =>
+                      confirm("Delete this version?") &&
+                      change("resumes/" + r.id, "DELETE")
+                    }
+                  >
+                    <Trash2 />
+                  </B>
+                </div>
+              ))}
+            </section>
+          )}
+          {page === 6 && (
+            <section className="panel stack">
+              <h2>Recruiter inbox</h2>
+              {!session.google ? (
+                <B onClick={() => navigate(7)}>Set up Google access</B>
+              ) : (
+                <>
+                  <p>
+                    Suggestions from recent Gmail messages. Review the subject
+                    and select an application to update its stage.
+                  </p>
+                  <B onClick={() => change("sync")}>Check Gmail</B>
+                  {!inbox.length && <p>No new suggestions.</p>}
+                  {inbox.map((m) => (
+                    <div key={m.id} className="stack panel">
+                      <b>{m.subject}</b>
+                      <small>{m.sender}</small>
+                      {badge(m.stage)}
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          let a = jobs.find((x) => x.id === e.target.value);
+                          if (a) show({ ...a, status: m.stage });
+                          e.target.value = "";
+                        }}
+                      >
+                        <option value="">Review with an application</option>
+                        {jobs.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.company} · {a.role}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="tools">
+                        <B
+                          variant="outline"
+                          onClick={() =>
+                            show({
+                              ...fresh(),
+                              status: m.stage,
+                              notes: m.subject,
+                              recruiter: m.sender,
+                            })
+                          }
+                        >
+                          New job
+                        </B>
+                        <B
+                          variant="ghost"
+                          onClick={() => change("inbox/" + m.id, "DELETE")}
+                        >
+                          Dismiss
+                        </B>
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
+            </section>
+          )}
+          {page === 7 && (
+            <section className="panel stack">
+              <h2>Integrations</h2>
+              <h3>Google</h3>
+              <p>
+                Link your account for Google sign-in, Gmail suggestions every 30
+                minutes and optional all-day Calendar events. You choose which
+                events to create.
+              </p>
+              {session.google ? (
+                <B
+                  variant="outline"
+                  onClick={() =>
+                    confirm("Disconnect and clear inbox suggestions?") &&
+                    change("google", "DELETE")
+                  }
+                >
+                  Disconnect Google
+                </B>
+              ) : session.configured ? (
+                <a href="/api/google/link">
+                  Connect Google <ArrowUpRight />
+                </a>
+              ) : (
+                <p>
+                  Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env to
+                  connect.
+                </p>
+              )}
+              <h3>AI assistant</h3>
+              <p>
+                {session.ai
+                  ? "Enabled. Open a saved application for AI tools."
+                  : "Set OPENAI_API_KEY in .env and restart to enable AI tools."}
+              </p>
+              <h3>Personal workspace</h3>
+              <p>
+                PostgreSQL storage · Local password sign-in · Excel exports
+                contain job fields only.
+              </p>
+              <a href="/api/docs" target="_blank">
+                API documentation <ArrowUpRight />
+              </a>
+            </section>
+          )}
+        </div>
+      </main>
+      {modal && (
+        <div className="overlay">
+          <div role="dialog" aria-modal className="panel stack modal">
+            <button
+              className="close"
+              aria-label="Close"
+              onClick={() => open("")}
+            >
+              <X />
+            </button>
+            {modal === "import" && <Importer submit={add} />}
+            {modal === "goal" && (
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  change(
+                    "goal/" + new FormData(e.currentTarget).get("goal"),
+                    "PUT",
+                  );
+                }}
+              >
+                <h2>Weekly goal</h2>
+                <label>
+                  Applications per week
+                  <input
+                    required
+                    name="goal"
+                    type="number"
+                    min={1}
+                    max={10000}
+                    defaultValue={data.goal}
+                  />
+                </label>
+                <B>Save goal</B>
+              </form>
+            )}
+            {modal === "job" && (
+              <>
+                <h2>{j.id ? "Edit application" : "Add application"}</h2>
+                <form
+                  className="stack"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    save(j);
+                  }}
+                >
+                  <div className="fields">
+                    {keys.map((k) => {
+                      const props = {
+                        value: j[k],
+                        onChange: (
+                          e: React.ChangeEvent<
+                            | HTMLInputElement
+                            | HTMLSelectElement
+                            | HTMLTextAreaElement
+                          >,
+                        ) => edit({ ...j, [k]: e.target.value }),
+                      };
+                      return (
+                        <label
+                          key={k}
+                          className={
+                            ["notes", "description"].includes(k)
+                              ? "col-span-full"
+                              : ""
+                          }
+                        >
+                          {k === "resume" ? "Resume version" : labels[k]}
+                          {k === "status" ? (
+                            <select
+                              {...props}
+                              onChange={(e) => edit(moveTo(j, e.target.value))}
+                            >
+                              {stages.map((s) => (
+                                <option key={s}>{s}</option>
+                              ))}
+                            </select>
+                          ) : k === "resume" ? (
+                            <select {...props}>
+                              <option value="">No resume linked</option>
+                              {resumes.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  {title(r)}
+                                </option>
+                              ))}
+                            </select>
+                          ) : ["description", "notes"].includes(k) ? (
+                            <textarea rows={3} {...props} />
+                          ) : (
+                            <input
+                              required={k === "company"}
+                              type={
+                                dates.includes(k)
+                                  ? "date"
+                                  : k === "url"
+                                    ? "url"
+                                    : "text"
+                              }
+                              {...props}
+                            />
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <div className="row">
+                    <B disabled={busy}>Save application</B>
+                    {j.url.match(/^https?:\/\//) && (
+                      <a href={j.url} target="_blank" rel="noreferrer">
+                        View posting
+                      </a>
+                    )}
+                    {j.id && (
+                      <B
+                        type="button"
+                        variant="danger"
+                        onClick={() =>
+                          confirm("Delete application and its history?") &&
+                          change("jobs/" + j.id, "DELETE", undefined, "Deleted")
+                        }
+                      >
+                        <Trash2 /> Delete
+                      </B>
+                    )}
+                  </div>
+                </form>
+                {j.id && (
+                  <>
+                    <h3>
+                      <Sparkles /> AI assistant
+                    </h3>
+                    <p>
+                      {session.ai
+                        ? "Save edits first. Running a tool sends the saved company, role, job description and linked resume text to OpenAI."
+                        : "Configure OpenAI in Settings to use these tools."}
+                    </p>
+                    <div className="tools">
+                      {[
+                        "Match & gaps",
+                        "Tailor resume",
+                        "Interview prep",
+                        "Draft follow-up",
+                      ].map((name, i) => (
+                        <B
+                          variant="outline"
+                          key={name}
+                          disabled={!session.ai || busy}
+                          onClick={() =>
+                            run(async () =>
+                              answer(
+                                (
+                                  await api(
+                                    "assist/" +
+                                      j.id +
+                                      "/" +
+                                      ["match", "tailor", "prep", "email"][i],
+                                    "POST",
+                                  )
+                                ).text,
+                              ),
+                            )
+                          }
+                        >
+                          {name}
+                        </B>
+                      ))}
+                    </div>
+                    <div className="whitespace-pre-wrap">{ai}</div>
+                    <h3>Activity history</h3>
+                    {events
+                      .filter((e) => e.job === j.id)
+                      .map((e) => (
+                        <p key={e.id}>
+                          {new Date(e.updated * 1000).toLocaleString()} ·{" "}
+                          {e.label}
+                        </p>
+                      ))}
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {notice}
+    </div>
+  );
+}

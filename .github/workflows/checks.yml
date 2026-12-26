@@ -1,0 +1,20 @@
+name: Checks
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: cd api && pip install -r requirements.txt && python -m pytest -q
+      - run: cd web && npm ci && npm test && npx playwright install --with-deps chromium
+      - run: docker compose up --build -d --wait
+      - run: curl --retry 20 --retry-connrefused --retry-delay 2 -f http://localhost:3000/api/session
+      - run: cd web && npm run e2e
+      - if: failure()
+        run: docker compose logs

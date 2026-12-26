@@ -1,0 +1,52 @@
+name: shortlistpro
+x-api: &api
+  build: ./api
+  environment:
+    DATABASE_URL: postgresql+psycopg://shortlist:${DB_PASSWORD:-localdev}@db/shortlist
+    REDIS_URL: redis://redis:6379/0
+    APP_URL: ${APP_URL:-http://localhost:3000}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    ALLOW_SETUP: ${ALLOW_SETUP:-true}
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+  volumes:
+    - keys:/keys
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shortlist
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-localdev}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shortlist"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+  api:
+    <<: *api
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/session')"]
+      interval: 4s
+      timeout: 4s
+      retries: 40
+  worker:
+    <<: *api
+    command: celery -A main.worker worker -B --concurrency=1 --loglevel=INFO
+    depends_on:
+      api: {condition: service_healthy}
+      redis: {condition: service_started}
+  web:
+    build: ./web
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      api: {condition: service_healthy}
+volumes:
+  data:
+  keys:

@@ -1,0 +1,162 @@
+export const stages = [
+  "Saved",
+  "Ready to Submit",
+  "Applied",
+  "Screening",
+  "Interview",
+  "Offer",
+  "Closed",
+];
+export const labels = {
+  company: "Company",
+  role: "Role",
+  status: "Status",
+  applied: "Date applied",
+  interview: "Interview date",
+  follow: "Follow-up",
+  next: "Next action",
+  priority: "Priority",
+  fit: "Fit score",
+  recruiter: "Recruiter",
+  source: "Source",
+  salary: "Salary / rate",
+  location: "Location",
+  visa: "Sponsorship",
+  url: "Job link",
+  resume: "Resume ID",
+  resume_file: "Resume file",
+  description: "Job description",
+  notes: "Notes",
+  reason: "Closing reason",
+};
+export type Key = keyof typeof labels;
+export type Job = Record<Key, string> & { id?: string; furthest?: string };
+export const keys = Object.keys(labels) as Key[];
+export const dates = ["applied", "interview", "follow"];
+export const iso = (d: Date) =>
+  [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, "0"),
+    String(d.getDate()).padStart(2, "0"),
+  ].join("-");
+export function day(offset = 0) {
+  let d = new Date();
+  d.setDate(d.getDate() + offset);
+  return iso(d);
+}
+export const fresh = () =>
+  ({
+    ...Object.fromEntries(keys.map((k) => [k, ""])),
+    status: "Applied",
+    applied: day(),
+  }) as Job;
+const beforeApplying = (s: string) => stages.indexOf(s) < 2;
+const inProgress = (s: string) => !beforeApplying(s) && s !== "Closed";
+// Changing stage keeps the applied date honest: only a submitted job gets one.
+export function moveTo(j: Job, status: string): Job {
+  let applied = j.applied;
+  if (inProgress(status) && !applied) applied = day();
+  if (beforeApplying(status) && applied === day()) applied = "";
+  return { ...j, status, applied };
+}
+// Closing a job that was never submitted does not make it an application.
+export const wasSent = (j: Job) =>
+  inProgress(j.status) ||
+  (j.status === "Closed" &&
+    (!!j.applied || /^(rejected|no response)/i.test(j.reason)));
+export const normal = (v: unknown) =>
+  String(v)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+export const aliases: Partial<Record<Key, string[]>> = {
+  company: ["employer", "companyname", "client", "organization"],
+  role: ["title", "jobtitle", "jobrole", "position", "job"],
+  applied: ["date", "applicationdate", "applieddate", "appliedon", "applied"],
+  follow: ["followupdate", "nextfollowup", "nextactiondate"],
+  next: ["nextstep"],
+  fit: ["fit"],
+  resume_file: ["resumepdf", "resumeversion", "resume"],
+  status: ["stage", "applicationstatus"],
+  salary: ["salary", "rate"],
+  notes: ["comments", "remarks"],
+  url: ["url", "joburl", "link"],
+  recruiter: ["recruitername"],
+  visa: ["visa"],
+};
+function readStage(s: string) {
+  const i = [
+    /saved|wishlist|not applied/i,
+    /^ready|to submit/i,
+    /applied|submitted|pending|waiting/i,
+    /screen|phone/i,
+    /interview|technical/i,
+    /offer|accepted|hired/i,
+    /closed|reject|withdr|declin|no response|no reply|ghosted/i,
+  ].findIndex((r) => r.test(s));
+  return stages[i] || "";
+}
+export function convert(
+  row: unknown[],
+  mapping: Record<Key, number>,
+  head: unknown[] = [],
+) {
+  const j = fresh(),
+    extra: string[] = [];
+  for (let k of keys) {
+    let v = row[mapping[k]] ?? "",
+      s = String(v).trim();
+    if (dates.includes(k) && s) {
+      const d =
+        v instanceof Date
+          ? v
+          : new Date(/^\d{4}-\d\d-\d\d$/.test(s) ? s + "T12:00" : s);
+      if (isNaN(d.getTime()) || typeof v === "number") {
+        extra.push(labels[k] + " " + s);
+        s = "";
+      } else s = iso(d);
+    }
+    j[k] = s;
+  }
+  const original = j.status,
+    stage = readStage(original);
+  if (!stage && original) extra.push("Original status " + original);
+  j.status = stage || (j.applied ? "Applied" : "Saved");
+  if (j.status === "Closed" && !j.reason && !/^closed$/i.test(original))
+    j.reason = original;
+  // Columns without a field of their own are kept in Notes instead of being lost.
+  const used = Object.values(mapping);
+  head.forEach((h, i) => {
+    const v = row[i],
+      s = v instanceof Date ? iso(v) : String(v ?? "").trim();
+    if (!s || used.includes(i) || !String(h).trim()) return;
+    if (normal(h) === "furtheststage") j.furthest = readStage(s);
+    else if (s !== j.resume_file) extra.push(String(h).trim() + ": " + s);
+  });
+  if (j.url && !/^https?:\/\//.test(j.url)) {
+    extra.push(j.url);
+    j.url = "";
+  }
+  j.notes = [j.notes, ...extra].filter(Boolean).join("\n");
+  return j;
+}
+export function demo() {
+  return ["Stripe", "Figma", "Linear", "Notion", "Vercel", "Dropbox"].map(
+    (company, i) => ({
+      ...fresh(),
+      company,
+      role: [
+        "Frontend Engineer",
+        "Full Stack Engineer",
+        "Product Engineer",
+        "React Developer",
+        "UI Engineer",
+        "Frontend Engineer",
+      ][i],
+      status: ["Interview", "Applied", "Screening", "Offer", "Applied", "Closed"][i],
+      applied: day(-[8, 5, 2, 12, 1, 17][i]),
+      source: i % 2 ? "Referral" : "LinkedIn",
+      interview: i === 0 ? day() : i === 2 ? day(1) : "",
+      follow: i === 1 ? day() : i === 4 ? day(3) : "",
+    }),
+  );
+}

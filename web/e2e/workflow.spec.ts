@@ -1,0 +1,39 @@
+import { test, expect } from "@playwright/test";
+import * as X from "@e965/xlsx";
+test.use({viewport:{width:1660,height:950}})
+test("new workspace and spreadsheet import", async ({ page }) => {
+  await page.goto("http://localhost:3000");
+  await page.locator("input[type=password]").fill("disposable-test-only");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByText("Import Excel").click();
+  const book = X.utils.book_new();
+  X.utils.book_append_sheet(
+    book,
+    X.utils.aoa_to_sheet([
+      ["Company", "Role", "Status"],
+      ["Test Example", "Engineer", "Applied"],
+      ["Test Example", "Engineer", "Applied"],
+    ]),
+    "Application Tracker",
+  );
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "example.xlsx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: X.write(book, { type: "buffer" }),
+    });
+  await page.getByText("Import 2 jobs").click();
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await expect(page.getByText(/1 unchanged/)).toBeVisible()
+  await page
+    .locator("body")
+    .locator(".lane button")
+    .first()
+    .dragTo(page.locator(".lane").nth(5));
+  await expect(page.locator(".lane").nth(5)).toContainText("Test Example");
+  await page.reload();
+  await expect(page.locator("tbody")).toContainText("Offer");
+});
