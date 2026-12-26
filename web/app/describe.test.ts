@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { describe } from "./describe";
+import { describe, fromPage } from "./describe";
 it("reads clearly stated details", () => {
   expect(
     describe(`Senior Frontend Engineer
@@ -34,6 +34,20 @@ Visa sponsorship is available.`),
   });
   expect(describe("Pays $60 per hour")).toEqual({ salary: "$60 per hour" });
   expect(describe("Range: $90k–$110k")).toEqual({ salary: "$90k–$110k" });
+});
+it("starts a job from a page", () => {
+  const url = "https://jobs.example.com/1";
+  expect(fromPage(" Data  Analyst at Fernway ", url)).toEqual({
+    role: "Data Analyst",
+    company: "Fernway",
+    url,
+  });
+  expect(fromPage("Frontend Engineer | Northwind", url).role).toBe("Frontend Engineer");
+  expect(fromPage("Open positions", "javascript:alert(1)")).toEqual({
+    role: "Open positions",
+    company: "",
+    url: "",
+  });
 });
 it("does not guess", () => {
   for (const text of [

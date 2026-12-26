@@ -27,6 +27,16 @@ const noVisa =
 const visa =
   /\bsponsorship (?:is |may be )?(?:available|offered|provided)|\b(?:we|will|can|do) (?:offer|provide|sponsor)\b[^.\n]{0,30}\b(?:visa|h-?1b|sponsorship)/i;
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
+// The start of a job from another website's page title and address.
+export function fromPage(title: string, link: string): Hints {
+  const text = tidy(title.slice(0, 300)),
+    { role, company } = describe(text);
+  return {
+    role: role || text,
+    company: company || "",
+    url: /^https?:\/\//i.test(link) ? link : "",
+  };
+}
 // Suggests details that a job description clearly states. It runs in the
 // browser, and leaves out anything it would have to guess.
 export function describe(text: string): Hints {
