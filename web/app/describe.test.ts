@@ -96,6 +96,8 @@ it("reads the answer to a sponsorship label", () => {
   for (const text of [
     "Visa sponsorship available: Yes",
     "Sponsorship: Available",
+    "We offer H1B visa sponsorship.",
+    "We can sponsor work visas.",
     "Visa sponsorship is offered? Yes",
     "Visa sponsorship is available\nNorthwind is hiring",
   ])
@@ -103,6 +105,12 @@ it("reads the answer to a sponsorship label", () => {
   for (const text of [
     "Visa sponsorship available: depends on the role",
     "Do you require sponsorship? Yes",
+    "Visa sponsorship: Not guaranteed",
+    "Visa sponsorship: Not yet decided",
+    "Visa sponsorship: No decision yet",
+    "Sponsorship may be available.",
+    "We provide visa advice to all applicants.",
+    "We provide advice on sponsorship.",
     "Do you require visa sponsorship: Yes",
     "Will the candidate need sponsorship: No",
     "Will you need visa sponsorship? No",
