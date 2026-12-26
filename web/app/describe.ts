@@ -42,6 +42,8 @@ function pay(text: string) {
 }
 // Each part of a sentence is read alone, so "no relocation, but sponsorship is
 // available" is not mistaken for a refusal. Mixed answers are left out.
+const unsure =
+  /\b(?:may|might|could|would|if|unless|guarantee\w*|possibl[ey]|potential\w*|depend\w*|consider\w*|case|sometimes|usually|typically|generally|limited|certain|some|select|undecided|yet)\b/i;
 // A label such as "Sponsorship available: No" is read by its answer.
 const label =
   /\bsponsorship(?: ?(?:[:–-]|\n(?=(?:yes|no)\b))| (?:is )?(?:available|offered|provided) ?(?:[:?–-]|\n(?=(?:yes|no)\b)))\s*([^.,;!(\n]*)/gi;
@@ -54,7 +56,7 @@ function sponsors(text: string) {
       answers.push(answer.trim().toLowerCase());
     return "\n";
   });
-  const parts = rest.split(clause),
+  const parts = rest.split(clause).filter((x) => !unsure.test(x)),
     no =
       answers.some((x) => /^(?:no|none|n\/a|unavailable|not (?:available|offered|provided|possible))$/.test(x)) ||
       parts.some((x) => noVisa.test(x)),
