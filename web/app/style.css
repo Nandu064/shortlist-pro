@@ -325,11 +325,12 @@ select {
   gap: 20px;
 }
 .stats {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, auto);
+  justify-content: space-between;
 }
 article {
   border-left: 1px solid var(--border);
-  padding-left: 10%;
+  padding-left: 20px;
 }
 article:first-child {
   padding-left: 0;
@@ -441,6 +442,50 @@ small {
 .scores .few td,
 .scores .few small {
   color: var(--muted);
+}
+.need {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.need:last-child {
+  border: none;
+}
+.need b {
+  min-width: 34px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  text-align: center;
+  background: var(--soft);
+  color: var(--green);
+}
+.need span {
+  flex: 1;
+}
+.need svg {
+  width: 16px;
+  color: var(--green);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: var(--soft);
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 600;
+}
+.chip svg {
+  width: 15px;
 }
 .nudge {
   flex-wrap: wrap;

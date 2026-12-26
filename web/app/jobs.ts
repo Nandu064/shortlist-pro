@@ -133,6 +133,47 @@ export function duplicate(j: Job, list: Job[]) {
           role === plain(x.role))),
   );
 }
+// The last day of this week, which starts on Monday.
+export const sunday = () => day(6 - ((new Date().getDay() + 6) % 7));
+// What needs doing, in the order it matters.
+export const attention = {
+  interviews: {
+    name: "Interviews this week",
+    has: (j: Job) =>
+      j.interview >= day() &&
+      j.interview <= sunday() &&
+      !["Offer", "Closed"].includes(j.status),
+  },
+  overdue: {
+    name: "Overdue follow-ups",
+    has: (j: Job) => !!j.follow && j.follow < day() && j.status !== "Closed",
+  },
+  offers: {
+    name: "Offers to decide",
+    has: (j: Job) => j.status === "Offer",
+  },
+  submit: {
+    name: "Saved jobs to submit",
+    has: (j: Job) => beforeApplying(j.status),
+  },
+  silent: {
+    name: "No reply for 14 days or more",
+    has: (j: Job) =>
+      j.status === "Applied" && !!j.applied && since(j.applied) >= 14,
+  },
+};
+export type Focus = keyof typeof attention;
+// Saved jobs to send next: ready ones first, then by priority.
+export const toSubmit = (list: Job[]) =>
+  list
+    .filter(attention.submit.has)
+    .sort(
+      (a, b) =>
+        stages.indexOf(b.status) - stages.indexOf(a.status) ||
+        rank(a.priority) - rank(b.priority),
+    );
+const rank = (p: string) =>
+  priorities.includes(p) ? priorities.indexOf(p) : priorities.length;
 // Fewer applications than this say little about a resume.
 export const enough = 10;
 // One row for each resume, best first, with small samples after the rest.

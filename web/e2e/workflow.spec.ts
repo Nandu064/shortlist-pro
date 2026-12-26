@@ -86,6 +86,12 @@ test("new workspace and spreadsheet import", async ({ page }) => {
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator("tbody tr")).toHaveCount(2);
   await expect(page.locator("tbody")).toContainText("Interview");
+  // The Overview counts what needs doing and opens the matching jobs.
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(page.getByText("Response rate")).toBeVisible();
+  await page.getByRole("button", { name: "Offers to decide" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("tbody")).toContainText("Test Example");
   // Analytics compares resumes, and marks one with few applications.
   await page.getByRole("button", { name: "Resumes", exact: true }).click();
   await page.locator("input[type=file]").setInputFiles({
