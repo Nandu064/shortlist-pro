@@ -1509,8 +1509,8 @@ function App({ visitor }: { visitor?: Session }) {
             ? "Fit score (0 to 100)"
             : labels[k]}
         {k === "outcome" ? (
-          <select {...props} value={ending(j)}>
-            <option value="">Not set</option>
+          <select {...props} value={ending(j) || "Not set"}>
+            <option>Not set</option>
             {Object.entries(outcomes).map(([value, words]) => (
               <option key={value} value={value}>
                 {value}: {words}
