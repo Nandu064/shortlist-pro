@@ -82,11 +82,18 @@ it("finds the role anywhere in the heading", () => {
     location: "Austin, TX",
   });
 });
+it("does not take a section for the company", () => {
+  const head = "Senior Software Engineer\nAbout Engineering\nAbout Northwind";
+  expect(describe(head).company).toBeUndefined();
+  expect(describe(head + "\nWhy join Northwind?").company).toBe("Northwind");
+  expect(describe(head + "\nNorthwind is hiring.").company).toBe("Northwind");
+});
 it("reads pay that is wrapped over two lines", () => {
   const pay = (text: string) => describe(text).salary;
   const all = "$120,000 - $150,000 per year";
   expect(pay("The base salary is $120,000 -\n$150,000 per year.")).toBe(all);
   expect(pay("The base salary is $120,000 - $150,000\r\nper year.")).toBe(all);
+  expect(pay("Salary: $120,000 -\n$150,000 per year.")).toBe(all);
   expect(pay("Pay is $40\nto $50 per hour.")).toBe("$40 to $50 per hour");
   expect(pay("The base salary is $120,000\n- $150,000 per year.")).toBeUndefined();
   expect(pay("- Pay: $120,000 per year\n- $5,000 signing bonus")).toBe("$120,000 per year");
