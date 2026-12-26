@@ -100,6 +100,7 @@ it("says how a closed job ended", () => {
     ["", "", "", ""],
   );
   expect(ending({ ...j, outcome: "Declined", reason: "Rejected" })).toBe("Declined");
+  expect(ending({ ...j, outcome: "Not set", reason: "Rejected" })).toBe("");
   expect(standing({ ...j, status: "Applied", outcome: "Rejected" })).toBe("Applied");
 });
 it("closes a job with an outcome and clears it when the job reopens", () => {

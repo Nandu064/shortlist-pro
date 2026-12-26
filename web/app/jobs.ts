@@ -126,7 +126,8 @@ const said: [Outcome, RegExp][] = [
   ["Withdrawn", /^withdr[ae]w/i],
 ];
 export function ending(j: Job): Outcome | "" {
-  if (j.status !== "Closed") return "";
+  // "Not set" was chosen on purpose, so the reason is not read.
+  if (j.status !== "Closed" || j.outcome === "Not set") return "";
   return j.outcome in outcomes
     ? (j.outcome as Outcome)
     : said.find(([, words]) => words.test(j.reason))?.[0] || "";
