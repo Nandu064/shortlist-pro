@@ -481,6 +481,10 @@ def data(s: Session = DB):
     } | {
         k: next((a.data["value"] for a in records(s, k)), default)
         for k, default in (("goal", 10), ("wait", 7))
+    } | {
+        "views": sorted(
+            (a.out() for a in records(s, "view")), key=lambda v: v["name"].lower()
+        )
     }
 
 
@@ -501,6 +505,49 @@ def wait(value: int, s: Session = DB):
     """Days without a reply before a follow-up is suggested."""
     check(1 <= value <= 365, "Choose between 1 and 365 days")
     keep(s, "wait", value)
+
+
+class View(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    q: str = Field("", max_length=200)
+    stage: str = Field("", max_length=200)
+    source: str = Field("", max_length=300)
+    focus: str = Field("", max_length=20)
+    sort: str = Field("", max_length=20)
+
+
+@app.put("/api/views")
+def save_view(v: View, replace: bool = False, s: Session = DB):
+    """Save one filter of the Applications page. Others stay as they are."""
+    user, name = s.info["user"], v.name.strip()
+    check(name, "Enter a name")
+    # The name decides the ID, so two devices cannot save the same name twice.
+    id = "view-" + hashlib.sha256(f"{user} {name.lower()}".encode()).hexdigest()
+    taken = "You already have a filter with this name"
+    known = s.get(Record, id)
+    check(replace or not known, taken, 409)
+    check(
+        known or len(records(s, "view")) < 20,
+        "You can save up to 20 filters. Delete one first.",
+    )
+    value = v.model_dump() | {"name": name}
+    if known:
+        known.data = value
+    else:
+        s.add(Record(id=id, owner=user, kind="view", data=value))
+    try:
+        s.commit()
+    except sa.exc.IntegrityError:
+        check(False, taken, 409)
+
+
+@app.delete("/api/views/{id}")
+def delete_view(id: str, s: Session = DB):
+    # Another device may have deleted it already.
+    for a in records(s, "view"):
+        if a.id == id:
+            s.delete(a)
+    s.commit()
 
 
 STAGES = [

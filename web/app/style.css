@@ -504,6 +504,30 @@ small {
 .chip svg {
   width: 15px;
 }
+.views {
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.views .chip {
+  padding: 0 6px 0 0;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.views .chip.on {
+  background: var(--soft);
+  border-color: var(--green);
+  color: var(--green);
+}
+.views .chip button {
+  min-height: 36px;
+  padding: 0 4px 0 14px;
+  text-align: left;
+}
+.views .chip button + button {
+  padding: 0 8px;
+}
 .nudge {
   flex-wrap: wrap;
   gap: 6px 14px;
