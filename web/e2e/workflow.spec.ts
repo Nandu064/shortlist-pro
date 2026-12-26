@@ -103,7 +103,7 @@ test("new workspace and spreadsheet import", async ({ page }) => {
   await page.getByLabel("Add a job to compare").selectOption({ index: 1 });
   await expect(versus.locator("th")).toHaveCount(2);
   await page.getByLabel("Rate the location at Test Example").selectOption("Good");
-  await expect(page.getByText("Saved", { exact: true }).last()).toBeVisible();
+  await expect(page.locator(".toast")).toContainText("Saved");
   await page.getByRole("button", { name: "Decline the offer from Test Example" }).click();
   await question.getByRole("button", { name: "Decline" }).click();
   await expect(versus).toContainText("Declined");

@@ -20,11 +20,14 @@ it("turns pay into dollars a year", () => {
     ["$130,000 plus $5,000 per month housing", 130000, 130000],
     ["$120,000 + 10% bonus", 120000, 120000],
     ["95000", 95000, 95000],
+    ["$120,000 a year, paid monthly", 120000, 120000],
+    ["$120,000 paid bi-weekly", 120000, 120000],
+    ["Monthly salary of $10,000", 120000, 120000],
   ] as const)
     expect([text, range(text)]).toEqual([text, [low, high]]);
 });
 it("does not guess pay that is unclear", () => {
-  for (const text of ["", "$55", "Competitive", "€60,000", "12 LPA", "CAD 90,000", "C$90,000"])
+  for (const text of ["", "$55", "Competitive", "€60,000", "12 LPA", "CAD 90,000", "C$90,000", "$4,000 bi-weekly", "$2,000 every two weeks", "$120,000 an hour"])
     expect([text, yearly(text)]).toEqual([text, null]);
 });
 it("counts bonus and stock for one year", () => {
@@ -37,6 +40,9 @@ it("counts bonus and stock for one year", () => {
   expect(extra("4-year grant of $40,000", 100000)).toBe(10000);
   expect(extra("$40,000 over 4 years, 1 year cliff", 100000)).toBe(10000);
   expect(extra("5000", 100000)).toBe(5000);
+  expect(extra("2.5% per quarter", 100000)).toBe(10000);
+  expect(extra("10% a year, paid quarterly", 100000)).toBe(10000);
+  expect(extra("$8,000 annual bonus, paid quarterly", 100000)).toBe(8000);
   // Unclear amounts are left out.
   for (const text of ["4 years", "4-year grant, 1-year cliff, $40,000", "$40,000, vests slowly", "10% up to $5,000", "$5,000 or $8,000", "500 shares over 4 years"])
     expect([text, extra(text, 100000)]).toEqual([text, null]);
@@ -73,13 +79,12 @@ it("matches skills only when both sides say enough", () => {
   expect(fit(job("A", { description: "We need React." }), "React")).toBe(null);
 });
 it("reads sponsorship only when it is clear", () => {
-  expect(["Yes", "Sponsorship available", "H1B"].map(sponsored)).toEqual([true, true, true]);
-  expect(["No", "No sponsorship", "Doesn’t sponsor", "Not available"].map(sponsored)).toEqual(
+  expect(["Yes", "Sponsorship available", "They will sponsor"].map(sponsored)).toEqual([true, true, true]);
+  expect(["Sponsorship unavailable", "No sponsorship", "Doesn’t sponsor", "Not available"].map(sponsored)).toEqual(
     [false, false, false, false],
   );
-  expect(["", "Not sure", "Yes?", "May sponsor", "Sponsorship required"].map(sponsored)).toEqual(
-    [null, null, null, null, null],
-  );
+  for (const text of ["", "Not sure", "Yes?", "May sponsor", "Sponsorship required", "Not guaranteed", "H1B", "Sponsorship", "Available in some cases"])
+    expect([text, sponsored(text)]).toEqual([text, null]);
 });
 it("scores what is known and says why one is ahead", () => {
   const a = job("Fernway", { description: post, visa: "Yes" }, { pay: "$120k" }),

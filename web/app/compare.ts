@@ -17,10 +17,13 @@ const unit =
   /^\s*(hr|yr)\b|(?:\/|\bper\b|\ban?\b)\s*(hour|hr|h|day|week|wk|month|mo|year|yr|annum)s?\b|\b(hourly|daily|weekly|monthly|yearly|annual(?:ly)?)\b/i;
 const foreign =
   /[€£₹¥]|\b(?:CAD|AUD|NZD|SGD|EUR|GBP|INR|JPY|CNY|CHF|MXN|LPA|lakhs?)\b|\b(?:C|A|CA|AU|NZ|S)\$/i;
+const twice = /\b(?:bi|semi)[ -]?(?:weekly|monthly|annual(?:ly)?)\b|\btwice\b|\bevery (?:other|two|2)\b/i;
 export type Pay = { low: number; high: number; hourly: boolean };
 // Pay as dollars a year for full-time work. Null when the text does not say enough.
-export function yearly(text: string): Pay | null {
-  if (foreign.test(text)) return null;
+export function yearly(written: string): Pay | null {
+  // How often it is paid out does not change the amount.
+  const text = written.replace(/,? ?\b(?:paid|payable|paid out) (?:out )?(?:bi-?|semi-?)?(?:daily|weekly|monthly|quarterly)\b/gi, "");
+  if (foreign.test(text) || twice.test(text)) return null;
   const all = [...text.matchAll(/(\$ ?)?(?<![\w.])(\d[\d,]*(?:\.\d+)?)(?: ?(k)\b)?/gi)];
   const at = Math.max(0, all.findIndex((m) => m[1])),
     first = all[at],
@@ -33,7 +36,7 @@ export function yearly(text: string): Pay | null {
   const said =
     text.slice(end(last)).split(/[\d$,;(+]/)[0].match(unit) ||
     (range && between.match(unit)) ||
-    text.match(/\bhourly\b/i);
+    text.match(/\b(?:hourly|daily|weekly|monthly)\b/i);
   const word = said ? said.slice(1).find(Boolean) || said[0] : "";
   const number = (m: RegExpMatchArray) => +m[2].replace(/,/g, "");
   const thousands = (m: RegExpMatchArray) =>
@@ -43,17 +46,29 @@ export function yearly(text: string): Pay | null {
   // "$55" alone could be anything, so it is not guessed.
   if (!word && low < 10000) return null;
   const times = word ? units.find(([r]) => r.test(word))![1] : 1;
-  return low ? { low: low * times, high: high * times, hourly: times === 2080 } : null;
+  // Nobody is paid millions here, so the text means something else.
+  if (!low || high * times > 3e6) return null;
+  return { low: low * times, high: high * times, hourly: times === 2080 };
 }
 // A bonus or stock for one year: "$5,000", "10%" of the pay, or "$40,000 over 4 years".
 export function extra(text: string, pay: number): number | null {
   if (!text.trim()) return 0;
   if (/^(?:no|none|n\/a|0)$/i.test(text.trim())) return 0;
-  if (foreign.test(text)) return null;
+  if (foreign.test(text) || twice.test(text)) return null;
+  // "10% a year, paid quarterly" is still 10% a year.
+  const often = /\b(?:per|a|each) year\b|\bannual|\byearly\b/i.test(text)
+    ? 1
+    : /\bquarterly\b|\b(?:per|a|each|every) quarter\b/i.test(text)
+      ? 4
+      : /\bmonthly\b|\b(?:per|a|each|every) month\b/i.test(text)
+        ? 12
+        : 1;
   const part = text.match(/(\d+(?:\.\d+)?)(?: ?(?:-|–|to) ?(\d+(?:\.\d+)?))? ?%/);
   // "10% up to $5,000" needs a person to read it.
   if (part)
-    return pay && !text.includes("$") ? (pay * (+part[1] + +(part[2] || part[1]))) / 200 : null;
+    return pay && !/\$|\d ?(?:years?|yrs?)\b/i.test(text)
+      ? (often * pay * (+part[1] + +(part[2] || part[1]))) / 200
+      : null;
   const all = [
     ...text.matchAll(/(\$ ?)?(?<![\w.])(\d[\d,]*(?:\.\d+)?)(?: ?(k)\b)?(?![ -]?(?:years?|yrs?)\b)/gi),
   ];
@@ -73,11 +88,6 @@ export function extra(text: string, pay: number): number | null {
   )
     return null;
   const [m] = amounts;
-  const often = /\b(?:quarterly|(?:per|a|each) quarter)\b/i.test(text)
-    ? 4
-    : /\b(?:monthly|(?:per|a|each) month)\b/i.test(text)
-      ? 12
-      : 1;
   return (+m[2].replace(/,/g, "") * (m[3] ? 1000 : 1) * often) / years;
 }
 export function money(j: Job) {
@@ -224,10 +234,11 @@ export function fit(j: Job, resume: string) {
 }
 // Whether the Sponsorship field is a clear yes or no.
 export function sponsored(text: string) {
-  if (/\?|\b(?:unsure|not sure|unknown|maybe|may|might|depends|ask|tbd|unclear|need|required?)\b/i.test(text))
+  if (/\?|\b(?:unsure|not sure|unknown|maybe|may|might|depends|ask|tbd|unclear|needs?|required?|guaranteed?|possibl[ey]|potential\w*|consider\w*|discuss\w*|limited|case|yet|pending|if|unless|could|would|some|sometimes)\b/i.test(text))
     return null;
-  if (/\b(?:no|not|never|none|without|unable|cannot)\b|n['’]t\b/i.test(text)) return false;
-  return /\b(?:yes|available|offered|provided|sponsors?|sponsored|will sponsor|sponsorship|h-?1b)\b/i.test(text)
+  if (/\b(?:no|not|never|none|without|unable|cannot|unavailable|ineligible|refused?|denied|citizens? only)\b|n['’]t\b/i.test(text)) return false;
+  // The word "sponsorship" alone is not an answer.
+  return /\b(?:yes|available|offered|provided|offers?|provides?|sponsors|(?:will|can|do|does) sponsor|sponsored)\b/i.test(text)
     ? true
     : null;
 }
