@@ -91,6 +91,10 @@ it("reads the answer to a sponsorship label", () => {
     "Sponsorship: Not available",
     "Sponsorship - None",
     "Visa sponsorship available\nNo",
+    "We do not\noffer visa sponsorship.",
+    "We cannot\r\nprovide visa sponsorship.",
+    "We don’t offer visa sponsorship.",
+    "We can’t provide visa sponsorship.",
   ])
     expect(visa(text)).toBe("No sponsorship");
   for (const text of [
@@ -110,6 +114,7 @@ it("reads the answer to a sponsorship label", () => {
     "Visa sponsorship: No decision yet",
     "Sponsorship may be available.",
     "We may offer visa sponsorship.",
+    "We do not, at this time, offer visa sponsorship.",
     "We cannot guarantee visa sponsorship.",
     "We offer visa sponsorship in some cases.",
     "We provide visa advice to all applicants.",
