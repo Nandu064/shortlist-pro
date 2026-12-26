@@ -17,6 +17,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import {
+  Copy,
   ListChecks,
   LayoutDashboard,
   BriefcaseBusiness,
@@ -169,6 +170,7 @@ function App() {
     [mini, collapse] = useState(false),
     [join, setJoin] = useState<boolean | null>(null),
     [invite, setInvite] = useState(""),
+    [copy, copied] = useState(false),
     [ai, answer] = useState(""),
     [q, search] = useState(""),
     [stage, filter] = useState(""),
@@ -1193,14 +1195,33 @@ function App() {
                     and stops working after 7 days. Only you can see this.
                   </p>
                   {invite && (
-                    <label>
-                      Send this link to one person
-                      <input
-                        readOnly
-                        value={invite}
-                        onFocus={(e) => e.target.select()}
-                      />
-                    </label>
+                    <div>
+                      <label htmlFor="invite">Send this link to one person</label>
+                      <div className="copyable">
+                        <input
+                          id="invite"
+                          readOnly
+                          value={invite}
+                          onFocus={(e) => e.target.select()}
+                        />
+                        <button
+                          type="button"
+                          aria-label="Copy link"
+                          title="Copy link"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(invite);
+                              copied(true);
+                              setTimeout(() => copied(false), 2000);
+                            } catch {
+                              say("Could not copy. Select the link and copy it.");
+                            }
+                          }}
+                        >
+                          {copy ? <Check /> : <Copy />}
+                        </button>
+                      </div>
+                    </div>
                   )}
                   <B
                     variant="outline"

@@ -710,3 +710,44 @@ progress {
 .summary h2 {
   margin-top: 0;
 }
+.copyable {
+  position: relative;
+  margin-top: 6px;
+}
+.copyable input {
+  width: 100%;
+  padding-right: 48px;
+  text-overflow: ellipsis;
+}
+.copyable button {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--green);
+  background: var(--card);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.copyable button:hover {
+  background: var(--soft);
+}
+.copyable svg {
+  width: 18px;
+  height: 18px;
+}
+.copyable:hover button,
+.copyable:focus-within button {
+  opacity: 1;
+}
+/* Touch screens have no hover, so always show it there. */
+@media (hover: none) {
+  .copyable button {
+    opacity: 1;
+  }
+}
