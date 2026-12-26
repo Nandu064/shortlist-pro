@@ -28,12 +28,18 @@ const extra =
   /\b(?:bonus(?:es)?|stipend|relocation|equity|stock|reimburse\w*|budget|revenue|funding|raised|sales|award|allowance)\b/i;
 const clause = /[.;:!?\n]\s|\n|,\s|\s(?:and|but|plus|however|though|although)\s/i;
 // The first amount that is stated as pay, not as a bonus or something else.
-function pay(text: string) {
+function pay(pasted: string) {
+  // A range can be wrapped over two lines.
+  const text = pasted
+    .replace(/([-–—]|\bto) *\r?\n\s*(?=\$|\d)/g, "$1 ")
+    .replace(/ *\r?\n\s*(?=to \$ ?\d|(?:per|an?) (?:hour|year|month|week)\b)/g, " ");
   for (const m of text.matchAll(range)) {
     const at = m.index,
       before = text.slice(Math.max(0, at - 80), at),
       after = text.slice(at + m[0].length, at + m[0].length + 60).split(clause)[0],
       lead = before.split(clause).pop() || "";
+    // Half of a range is worse than none.
+    if (/\$ ?\d[\d,.]*[kK]?\s*(?:[-–—]|to)\s*$/.test(before)) continue;
     if (extra.test(lead) || extra.test(after)) continue;
     if (new RegExp(per).test(m[0]) || wage.test(before.split(/[.!?\n]\s|\n/).pop() || ""))
       return m[0].trim();

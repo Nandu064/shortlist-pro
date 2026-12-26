@@ -68,6 +68,15 @@ it("finds the role anywhere in the heading", () => {
     location: "Austin, TX",
   });
 });
+it("reads pay that is wrapped over two lines", () => {
+  const pay = (text: string) => describe(text).salary;
+  const all = "$120,000 - $150,000 per year";
+  expect(pay("The base salary is $120,000 -\n$150,000 per year.")).toBe(all);
+  expect(pay("The base salary is $120,000 - $150,000\r\nper year.")).toBe(all);
+  expect(pay("Pay is $40\nto $50 per hour.")).toBe("$40 to $50 per hour");
+  expect(pay("The base salary is $120,000\n- $150,000 per year.")).toBeUndefined();
+  expect(pay("- Pay: $120,000 per year\n- $5,000 signing bonus")).toBe("$120,000 per year");
+});
 it("reads the answer to a sponsorship label", () => {
   const visa = (text: string) => describe(text).visa;
   for (const text of [
