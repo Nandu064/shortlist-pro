@@ -142,7 +142,7 @@ const sections: [string, Key[]][] = [
     "Dates and next step",
     ["applied", "interview", "follow", "next", "priority", "fit"],
   ],
-  ["Contact and resume", ["recruiter", "resume", "resume_file"]],
+  ["Contact and resume", ["recruiter", "resume"]],
   ["Details", ["reason", "description", "notes"]],
 ];
 // Enough to log a job in a few seconds. The rest is under "More details".
@@ -753,9 +753,14 @@ function App() {
       <BriefcaseBusiness />
       <h3>Start with your applications</h3>
       <p>Import your Excel tracker or add a job above.</p>
-      <B variant="outline" onClick={() => add(demo())}>
-        Add 6 example jobs
-      </B>
+      <div className="tools">
+        <B variant="outline" onClick={() => open("import")}>
+          <Upload /> Import Excel
+        </B>
+        <B variant="outline" onClick={() => add(demo())}>
+          Add 6 example jobs
+        </B>
+      </div>
     </div>
   );
   function table(list: Job[], all = false) {
@@ -1259,7 +1264,7 @@ function App() {
         }
       >
         {k === "resume"
-          ? "Resume version"
+          ? "Resume"
           : k === "fit"
             ? "Fit score (0 to 100)"
             : labels[k]}
@@ -1273,8 +1278,18 @@ function App() {
             ))}
           </select>
         ) : k === "resume" ? (
-          <select {...props}>
-            <option value="">No resume linked</option>
+          <select
+            value={j.resume || (j.resume_file ? "" : "none")}
+            onChange={(e) => {
+              const r = resumes.find((x) => x.id === e.target.value);
+              edit({ ...j, resume: r?.id || "", resume_file: r?.name || "" });
+            }}
+          >
+            {/* A name from a spreadsheet links itself once the file is uploaded. */}
+            {!j.resume && j.resume_file && (
+              <option value="">{j.resume_file} (not uploaded)</option>
+            )}
+            <option value="none">No resume linked</option>
             {resumes.map((r) => (
               <option key={r.id} value={r.id}>
                 {title(r)}
@@ -1369,6 +1384,8 @@ function App() {
           </div>
           {menu.map((m, i) => {
             let Icon = icons[i];
+            // Without Gmail there is nothing to show. Settings can connect it.
+            if (m === "Inbox" && !session.google) return null;
             return (
               <button
                 key={m}
@@ -1452,17 +1469,25 @@ function App() {
               <h1>{page ? menu[page] : hello}</h1>
               {!page && !!jobs.length && <p>{summary}</p>}
             </div>
-            <div className={"tools actions" + (page > 1 ? " few" : "")}>
-              <B variant="outline" onClick={() => open("import")}>
-                <Upload /> Import Excel
-              </B>
-              <B variant="outline" onClick={() => download(jobs)}>
-                <Download /> Export
-              </B>
-              <B onClick={() => show()}>
-                <Plus /> Add application
-              </B>
-            </div>
+            {menu[page] !== "Resumes" && (
+              <div className={"tools actions" + (page ? "" : " wide")}>
+                {["Applications", "Settings"].includes(menu[page]) && (
+                  <>
+                    <B variant="outline" onClick={() => open("import")}>
+                      <Upload /> Import Excel
+                    </B>
+                    <B variant="outline" onClick={() => download(jobs)}>
+                      <Download /> Export
+                    </B>
+                  </>
+                )}
+                {menu[page] !== "Settings" && (
+                  <B className="add" onClick={() => show()}>
+                    <Plus /> Add application
+                  </B>
+                )}
+              </div>
+            )}
           </div>
           {page === 0 && (
             <>
@@ -2302,13 +2327,16 @@ function App() {
                 Your data is visible only to your account. Excel exports contain
                 job fields only.
               </p>
-              <a href="/api/docs" target="_blank">
-                API documentation <ArrowUpRight />
-              </a>
               <p>
                 <a href="/privacy">Privacy Policy</a> ·{" "}
                 <a href="/terms">Terms</a>
               </p>
+              <h3>For developers</h3>
+              <small>
+                <a href="/api/docs" target="_blank">
+                  API documentation <ArrowUpRight />
+                </a>
+              </small>
               <h2>Delete account</h2>
               <p>
                 Permanently deletes your account, jobs, resumes and history. This

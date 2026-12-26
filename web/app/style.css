@@ -1169,17 +1169,14 @@ progress::-moz-progress-bar {
   .actions button {
     min-height: 44px;
   }
-  .actions button:last-child {
+  .actions .add {
     grid-column: 1 / -1;
     order: -1;
   }
-  /* Other pages keep only "Add application", beside the title. */
-  .actions.few {
+  /* Where it is the only button, it sits beside the title. */
+  .actions:has(.add:only-child):not(.wide) {
     display: block;
     width: auto;
-  }
-  .actions.few button:not(:last-child) {
-    display: none;
   }
   .tile {
     width: 38px;
