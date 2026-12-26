@@ -7,6 +7,15 @@ export const stages = [
   "Offer",
   "Closed",
 ];
+// How a closed job ended, with the words shown when choosing one.
+export const outcomes = {
+  Rejected: "The company rejected me",
+  "No reply": "I never heard back",
+  Declined: "I declined their offer",
+  Accepted: "I accepted their offer",
+  Withdrawn: "I stopped applying",
+};
+export type Outcome = keyof typeof outcomes;
 export const labels = {
   company: "Company",
   role: "Role",
@@ -28,6 +37,7 @@ export const labels = {
   resume_file: "Resume file",
   description: "Job description",
   notes: "Notes",
+  outcome: "How it ended",
   reason: "Closing reason",
 };
 export type Key = keyof typeof labels;
@@ -107,6 +117,23 @@ export const fresh = () =>
     status: "Applied",
     applied: day(),
   }) as Job;
+// Jobs closed before this had a field of its own often say it in the reason.
+const said: [Outcome, RegExp][] = [
+  ["Accepted", /^(?:i )?accepted (?:the |their |this )?offer\b|\boffer accepted\b/i],
+  ["Declined", /\b(?:declined|rejected|turned down)\b (?:the |their |this |an |my )?offer\b|\boffer (?:declined|turned down)\b/i],
+  ["Rejected", /^(?:rejected|not selected)\b/i],
+  ["No reply", /^(?:no response|no reply|ghosted)\b/i],
+  ["Withdrawn", /^withdr[ae]w/i],
+];
+export function ending(j: Job): Outcome | "" {
+  if (j.status !== "Closed") return "";
+  return j.outcome in outcomes
+    ? (j.outcome as Outcome)
+    : said.find(([, words]) => words.test(j.reason))?.[0] || "";
+}
+// What a badge says: the stage, or how a closed job ended.
+export const standing = (j: Job) => ending(j) || j.status;
+export const hadOffer = (j: Job) => ["Declined", "Accepted"].includes(ending(j));
 const beforeApplying = (s: string) => stages.indexOf(s) < 2;
 // How long a job that is not sent yet stays open. Only the last week is worth a mention.
 export function closes(j: Job) {
@@ -123,17 +150,20 @@ export function closes(j: Job) {
 export const expired = (j: Job) => closes(j) === "Closing date passed";
 const inProgress = (s: string) => !beforeApplying(s) && s !== "Closed";
 // Changing stage keeps the applied date honest: only a submitted job gets one.
-export function moveTo(j: Job, status: string): Job {
+// An outcome such as Rejected closes the job.
+export function moveTo(j: Job, to: string): Job {
+  const outcome = to in outcomes ? to : "",
+    status = outcome ? "Closed" : to;
   let applied = j.applied;
   if (inProgress(status) && !applied) applied = day();
   if (beforeApplying(status) && applied === day()) applied = "";
-  return { ...j, status, applied };
+  return { ...j, status, applied, outcome };
 }
 // Closing a job that was never submitted does not make it an application.
 export const wasSent = (j: Job) =>
   inProgress(j.status) ||
   (j.status === "Closed" &&
-    (!!j.applied || /^(rejected|no response)/i.test(j.reason)));
+    (!!j.applied || !["", "Withdrawn"].includes(ending(j))));
 export const priorities = ["High", "Medium", "Low"];
 export type Contact = {
   id?: string;
@@ -321,6 +351,7 @@ export const furthest = (j: Job, events: Event[]) =>
     .find(
       (s) =>
         j.status === s ||
+        (s === "Offer" && hadOffer(j)) ||
         events.some((e) => e.job === j.id && e.label.endsWith(" " + s)),
     ) || "Applied";
 // A reply is a screening call, an interview or an offer.
@@ -397,6 +428,7 @@ export const aliases: Partial<Record<Key, string[]>> = {
   url: ["url", "joburl", "link"],
   recruiter: ["recruitername"],
   visa: ["visa"],
+  outcome: ["outcome", "result"],
 };
 function readStage(s: string) {
   const i = [
@@ -435,6 +467,12 @@ export function convert(
   j.priority =
     priorities.find((p) => p.toLowerCase() === j.priority.toLowerCase()) ||
     j.priority;
+  // Only known outcomes fit the field. Other words stay in Notes.
+  if (j.outcome) {
+    const known = Object.keys(outcomes).find((x) => normal(x) === normal(j.outcome));
+    if (!known) extra.push(labels.outcome + ": " + j.outcome);
+    j.outcome = known || "";
+  }
   const original = j.status,
     stage = readStage(original);
   if (!stage && original) extra.push("Original status " + original);

@@ -839,6 +839,23 @@ tbody tr:hover {
   background: #f2e6ff;
   color: #7337ac;
 }
+.accepted {
+  background: #d6f5df;
+  color: #086339;
+}
+.declined {
+  background: #f2e6ff;
+  color: #7337ac;
+}
+.rejected {
+  background: #fde4e1;
+  color: #a12a1d;
+}
+.no,
+.withdrawn {
+  background: #edf0ef;
+  color: #536057;
+}
 .ready {
   background: #d9f3f5;
   color: #0b5c66;

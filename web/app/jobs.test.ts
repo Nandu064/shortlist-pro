@@ -6,6 +6,8 @@ import {
   demo,
   scores,
   furthest,
+  ending,
+  standing,
   waits,
   middle,
   replies,
@@ -83,6 +85,37 @@ it("counts only submitted jobs as applications", () => {
   expect(wasSent({ ...j, status: "Ready to Submit" })).toBe(false);
   expect(wasSent({ ...j, status: "Closed" })).toBe(false);
   expect(wasSent({ ...j, status: "Closed", reason: "No Response" })).toBe(true);
+});
+it("says how a closed job ended", () => {
+  const j = { ...fresh(), applied: "", status: "Closed" };
+  const from = (reason: string) => ending({ ...j, reason });
+  expect(["Rejected", "No Response", "Withdrew", "Not selected for interview"].map(from)).toEqual(
+    ["Rejected", "No reply", "Withdrawn", "Rejected"],
+  );
+  expect(from("Rejected the offer, pay too low")).toBe("Declined");
+  expect(from("Offer declined")).toBe("Declined");
+  expect(from("Accepted the offer")).toBe("Accepted");
+  // These could mean either side, or another job.
+  expect(["", "Declined", "Accepted another offer", "Position filled"].map(from)).toEqual(
+    ["", "", "", ""],
+  );
+  expect(ending({ ...j, outcome: "Declined", reason: "Rejected" })).toBe("Declined");
+  expect(standing({ ...j, status: "Applied", outcome: "Rejected" })).toBe("Applied");
+});
+it("closes a job with an outcome and clears it when the job reopens", () => {
+  const j = moveTo({ ...fresh(), status: "Offer" }, "Declined");
+  expect([j.status, j.outcome]).toEqual(["Closed", "Declined"]);
+  expect(furthest({ ...j, id: "a" }, [])).toBe("Offer");
+  const back = moveTo(j, "Interview");
+  expect([back.status, back.outcome]).toEqual(["Interview", ""]);
+  const none = { ...fresh(), applied: "" };
+  expect(wasSent(moveTo(none, "Rejected"))).toBe(true);
+  expect(wasSent(moveTo(none, "Withdrawn"))).toBe(false);
+});
+it("imports known outcomes and keeps other words in notes", () => {
+  const read = (s: string) => from([], ["A", s], { company: 0, outcome: 1 });
+  expect(read("no reply").outcome).toBe("No reply");
+  expect([read("Hold").outcome, read("Hold").notes]).toEqual(["", "How it ended: Hold"]);
 });
 it("ignores extra spaces and capitals when searching", () => {
   const found = (q: string) => demo().filter((j) => matches(j, q)).length;
