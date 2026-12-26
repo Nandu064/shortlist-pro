@@ -92,8 +92,13 @@ export function describe(text: string): Hints {
   const add = (k: Key, v: string) => {
     if (!found[k] && v && v.length <= 100) found[k] = v;
   };
+  add("salary", pay(text.slice(0, 20000)));
   for (const line of lines)
-    for (const [k, pattern] of named) add(k, line.match(pattern)?.[1] || "");
+    for (const [k, pattern] of named) {
+      const value = line.match(pattern)?.[1] || "";
+      // The rest of this value is on the next line.
+      if (!/(?:[-–—]|\bto)$/.test(value)) add(k, value);
+    }
   // The top of a posting often reads "Role at Company" or "Company · Place".
   const top = lines.slice(0, 6);
   for (const line of top) {
@@ -112,10 +117,17 @@ export function describe(text: string): Hints {
     add("role", first);
   for (const line of lines) {
     const about = line.match(/^About ([A-Z][\w&.'-]*(?: [A-Z&][\w&.'-]*){0,3})$/);
-    if (about && !/^(?:The|Us|You|Your|This|Our|Role|Job|Position|Company|Team)\b/i.test(about[1]))
-      add("company", about[1]);
+    if (about && !/^(?:The|Us|You|Your|This|Our|Role|Job|Position|Company|Team)\b/i.test(about[1])) {
+      // "About Engineering" looks the same, so the name must be used elsewhere.
+      const name = about[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const used = new RegExp(`\\b(?:at|join|joining) ${name}(?!\\w)|(?:^|\\n)${name} is (?:hiring|looking)\\b`);
+      if (
+        top.some((x) => x.split(/ [·•|] /).includes(about[1])) ||
+        used.test(lines.join("\n"))
+      )
+        add("company", about[1]);
+    }
   }
-  add("salary", pay(text.slice(0, 20000)));
   add("visa", sponsors(text.slice(0, 20000)));
   return found;
 }
