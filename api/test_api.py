@@ -293,9 +293,9 @@ def test_outcome(client):
 
 
 def test_offer_terms(client):
-    body = {"company": "A", "status": "Offer", "terms": {"pay": "$60/hr", "bonus": ""}}
+    body = {"company": "A", "status": "Offer", "terms": {"pay": "$60/hr", "signing": "$5k", "bonus": ""}}
     j = client.post("/api/jobs", json=body).json()
-    assert j["terms"] == {"pay": "$60/hr"}
+    assert j["terms"] == {"pay": "$60/hr", "signing": "$5k"}
     path = "/api/jobs/" + j["id"]
     for bad in ({"reply": "soon"}, {"growth": "6"}, {"office": "many"}):
         assert client.put(path, json={**j, "terms": bad}).status_code == 422

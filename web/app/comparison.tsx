@@ -109,25 +109,37 @@ export default function Comparison({
         </>
       );
     }
-    const { low, high, hourly, posted, bonus, stock, total } = r.money;
+    const { low, high, hourly, posted, parts, total } = r.money;
     return (
       <>
         <b className="figure">{dollars(total)}</b>
+        <small>{weights.pay ? "Used in your score" : "Not used in your score"}</small>
         <small>
           {posted ? "Posted pay, not an offer" : "Offered pay"}:{" "}
           {low === high ? dollars(low) : dollars(low) + " to " + dollars(high)}
           {hourly && " (40 hours a week, all year)"}
         </small>
-        {[
-          ["Bonus", bonus, term(r, "bonus")],
-          ["Stock", stock, term(r, "stock")],
-        ].map(([name, n, said]) =>
-          said ? (
-            <small key={name}>
-              {name}: {n === null ? said + ", not counted" : dollars(n as number)}
-            </small>
-          ) : null,
-        )}
+        {added(parts.filter((x) => !x.first))}
+      </>
+    );
+  }
+  const added = (parts: NonNullable<Row["money"]>["parts"]) =>
+    parts.map(
+      (x) =>
+        x.text && (
+          <small key={x.name}>
+            {x.name}: {x.amount === null ? x.text + ", not counted" : dollars(x.amount)}
+          </small>
+        ),
+    );
+  function firstYear(r: Row) {
+    if (!r.money) return unknown;
+    const { total, first, parts } = r.money;
+    return (
+      <>
+        {first === total ? "Same as yearly pay" : <b className="figure">{dollars(first)}</b>}
+        {first !== total && <small>Not used in your score</small>}
+        {added(parts.filter((x) => x.first))}
       </>
     );
   }
@@ -189,7 +201,8 @@ export default function Comparison({
           </>
         ),
     ],
-    ["Pay for a year", pay],
+    ["Yearly pay", pay],
+    ["First-year pay", firstYear],
     ["Skills match", skills],
     [
       "Sponsorship",

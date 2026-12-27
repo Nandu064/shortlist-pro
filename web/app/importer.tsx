@@ -43,7 +43,7 @@ export async function download(
     .map((j) => [
       j.company,
       j.role,
-      ...(["pay", "bonus", "stock", "off", "office", "benefits", "reply", "place", "growth"] as const).map(
+      ...(["pay", "bonus", "signing", "stock", "off", "office", "benefits", "reply", "place", "growth"] as const).map(
         (k) => j.terms![k] || "",
       ),
     ]);
@@ -51,7 +51,7 @@ export async function download(
     X.utils.book_append_sheet(
       wb,
       X.utils.aoa_to_sheet([
-        ["Company", "Role", "Offered pay", "Bonus", "Stock", "Paid time off", "Office days a week", "Benefits", "Reply by", "Location rating (1 to 5)", "Growth rating (1 to 5)"],
+        ["Company", "Role", "Offered pay", "Yearly bonus", "One-time bonus", "Stock", "Paid time off", "Office days a week", "Benefits", "Reply by", "Location rating (1 to 5)", "Growth rating (1 to 5)"],
         ...offers,
       ]),
       "Offers",

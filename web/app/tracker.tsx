@@ -1921,7 +1921,8 @@ function App({ visitor }: { visitor?: Session }) {
         <summary>Offer details</summary>
         <div className="fields">
           {input("pay", "Offered pay", { placeholder: "$120,000 a year, or $60 an hour" })}
-          {input("bonus", "Bonus for a year", { placeholder: "$5,000 or 10%" })}
+          {input("bonus", "Yearly bonus", { placeholder: "$5,000 or 10%" })}
+          {input("signing", "One-time bonus", { placeholder: "$20,000 signing bonus" })}
           {input("stock", "Stock for a year", { placeholder: "$40,000 over 4 years" })}
           {input("off", "Paid time off", { placeholder: "15 days" })}
           {input("office", "Office days a week", {

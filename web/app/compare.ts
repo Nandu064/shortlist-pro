@@ -2,7 +2,7 @@ import type { Job } from "./jobs";
 // What an offer, or a posting, says beyond the usual fields. All of it is optional.
 export type Terms = Partial<
   Record<
-    "pay" | "bonus" | "stock" | "off" | "office" | "benefits" | "reply" | "place" | "growth",
+    "pay" | "bonus" | "signing" | "stock" | "off" | "office" | "benefits" | "reply" | "place" | "growth",
     string
   >
 >;
@@ -70,7 +70,13 @@ export function yearly(written: string): Pay | null {
 const plain = new Set(
   "a an the of in is as and with for over across per each every year month quarter annual annually yearly monthly quarterly paid payable out bonus bonuses target performance cash sign signing on joining retention relocation guaranteed one time total worth value about around approx base salary pay my stock stocks rsu rsus equity grant grants award shares options vest vests vested vesting cliff usd".split(" "),
 );
-export function extra(written: string, pay: number): number | null {
+// Words for money that is paid once. It must not count as pay for every year.
+const single = /\b(?:sign(?:ing)?|joining|relocation|one[ -]time)\b/i;
+const again =
+  /\b(?:per|a|each|every) (?:year|quarter|month)\b|\bannual|\b(?:year|quarter|month)ly\b/i;
+export const extra = (written: string, pay: number) => read(written, pay)?.amount ?? null;
+// The amount in the first year, whether it is paid once, and whether it ends after that year.
+export function read(written: string, pay: number) {
   const words = ["one", "two", "three", "four", "five", "six"];
   const text = written
     .replace(/\b(one|two|three|four|five|six)(?=[ -]?(?:years?|yrs?)\b)/gi, (w) =>
@@ -86,9 +92,12 @@ export function extra(written: string, pay: number): number | null {
     // How often stock vests does not change its total.
     .replace(/\b(?:monthly|quarterly|annual|yearly) (?=vest)/gi, "")
     .replace(/\b(vest\w*) (?:monthly|quarterly|annually|yearly|(?:each|every|per) (?:month|quarter|year))\b/gi, "$1");
-  if (!text.trim()) return 0;
-  if (/^(?:no|none|n\/a|0)$/i.test(text.trim())) return 0;
+  if (/^(?:no|none|n\/a|0)?$/i.test(text.trim())) return { amount: 0, once: false, ends: false };
   if (foreign.test(text) || twice.test(text) || loosePoint.test(text)) return null;
+  const repeats = again.test(text);
+  // "$5,000 signing bonus a year" says two different things.
+  if (single.test(text) && repeats) return null;
+  const once = single.test(text) || (/\bretention\b/i.test(text) && !repeats);
   // "10% a year, paid quarterly" is still 10% a year.
   const often = /\b(?:per|a|each) year\b|\bannual|\byearly\b/i.test(text)
     ? 1
@@ -104,7 +113,7 @@ export function extra(written: string, pay: number): number | null {
   // "10% up to $5,000" or "10% and 5%" needs a person to read it.
   if (part)
     return pay && !/\d/.test(text.replace(part[0], "")) && !/\$|\d ?(?:years?|yrs?)\b/i.test(text)
-      ? (often * pay * (+part[1] + +(part[2] || part[1]))) / 200
+      ? { amount: (often * pay * (+part[1] + +(part[2] || part[1]))) / 200, once, ends: once }
       : null;
   const all = [
     ...text
@@ -130,7 +139,12 @@ export function extra(written: string, pay: number): number | null {
   )
     return null;
   const [m] = all;
-  return (+m[2].replace(/,/g, "") * (m[3] ? 1000 : 1) * often) / years;
+  return {
+    amount: (+m[2].replace(/,/g, "") * (m[3] ? 1000 : 1) * often) / years,
+    once,
+    // "Over 12 months" stops after the first year too.
+    ends: years === 1 && (once || count.length > 0),
+  };
 }
 export function money(j: Job) {
   const t = j.terms || {},
@@ -139,14 +153,25 @@ export function money(j: Job) {
     pay = yearly(posted ? j.salary : t.pay!);
   if (!pay) return null;
   const base = (pay.low + pay.high) / 2,
-    bonus = extra(t.bonus || "", base),
-    stock = extra(t.stock || "", base);
+    bonus = read(t.bonus || "", base),
+    stock = read(t.stock || "", base),
+    said = read(t.signing || "", base),
+    // An amount for every year does not belong in the one-time field.
+    signing = again.test(t.signing || "") ? null : said;
+  // Each part, and whether it is paid in the first year only.
+  const parts = [
+    { name: "Bonus", text: t.bonus?.trim(), amount: bonus && bonus.amount, first: !!bonus && (bonus.once || bonus.ends) },
+    { name: "Stock", text: t.stock?.trim(), amount: stock && stock.amount, first: !!stock && stock.ends },
+    { name: "One-time bonus", text: t.signing?.trim(), amount: signing && signing.amount, first: true },
+  ];
+  const sum = (list: typeof parts) => list.reduce((n, x) => n + (x.amount || 0), 0);
   return {
     ...pay,
     posted,
-    bonus,
-    stock,
-    total: Math.round(base + (bonus || 0) + (stock || 0)),
+    parts,
+    // Pay that comes every year. This is what the score uses.
+    total: Math.round(base + sum(parts.filter((x) => !x.first))),
+    first: Math.round(base + sum(parts)),
   };
 }
 export const dollars = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
@@ -305,7 +330,7 @@ export type Row = {
   asked: number;
   score: number | null;
 };
-// Scores what is known and leaves out the rest. Pay is measured against the best paid.
+// Scores what is known and leaves out the rest. Yearly pay is measured against the best paid.
 export function compare(list: Job[], resume: string, weights: Weights): Row[] {
   const facts = list.map((j) => ({
     j,
@@ -369,6 +394,14 @@ export function verdict(rows: Row[]) {
         : `${A} pays ${dollars(Math.abs(gap))} ${gap > 0 ? "more" : "less"} a year` +
             (a.money!.posted || b.money!.posted ? ", going by posted pay" : ""),
     );
+    const early = a.money!.first - b.money!.first;
+    if (Math.abs(early - gap) >= 500)
+      reasons.push(
+        "With one-time pay, " +
+          (Math.abs(early) < 500
+            ? "they pay about the same in the first year"
+            : `${A} pays ${dollars(Math.abs(early))} ${early > 0 ? "more" : "less"} in the first year`),
+      );
   }
   if (both("skills") && Math.abs(a.points.skills! - b.points.skills!) >= 5) {
     const of = (r: Row) =>

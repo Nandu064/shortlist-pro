@@ -129,3 +129,30 @@ it("does not name a winner when the jobs are scored on different things", () => 
   expect(verdict(compare([a], "", evenly)).title).toBe("Too little is known to compare yet");
   expect(verdict(compare([], "", evenly)).missing).toEqual([]);
 });
+it("keeps one-time pay out of yearly pay and the score", () => {
+  const a = job("Fernway", { visa: "Yes" }, { pay: "$120k", bonus: "$20k signing bonus" }),
+    b = job("Oakline", { visa: "Yes" }, { pay: "$130k" });
+  expect(money(a)).toMatchObject({ total: 120000, first: 140000 });
+  expect(money(b)).toMatchObject({ total: 130000, first: 130000 });
+  const rows = compare([a, b], "", evenly);
+  expect(rows[1].score!).toBeGreaterThan(rows[0].score!);
+  expect(verdict(rows).reasons).toEqual([
+    "Oakline pays $10,000 more a year",
+    "With one-time pay, Oakline pays $10,000 less in the first year",
+  ]);
+  const pay = (terms: Terms) => {
+    const m = money(job("A", {}, { pay: "$100k", ...terms }))!;
+    return [m.total, m.first];
+  };
+  expect(pay({ bonus: "10%", signing: "$20,000" })).toEqual([110000, 130000]);
+  expect(pay({ stock: "$40,000 over 4 years" })).toEqual([110000, 110000]);
+  for (const bonus of ["$5,000 sign-on", "$5,000 joining bonus", "$5,000 relocation", "One-time $5,000", "$5,000 retention bonus", "5% signing bonus", "$10,000 signing bonus over 2 years", "$5,000 over 12 months"])
+    expect([bonus, pay({ bonus })]).toEqual([bonus, [100000, 105000]]);
+  for (const bonus of ["$5,000", "5%", "$5,000 annual retention bonus", "5% target bonus"])
+    expect([bonus, pay({ bonus })]).toEqual([bonus, [105000, 105000]]);
+  expect(pay({ stock: "$5,000 one-time grant" })).toEqual([100000, 105000]);
+  expect(pay({ stock: "One-time grant of $20,000 over 4 years" })).toEqual([105000, 105000]);
+  // These say two different things, so they are not counted.
+  expect(pay({ bonus: "$5,000 signing bonus a year" })).toEqual([100000, 100000]);
+  expect(pay({ signing: "$5,000 a year" })).toEqual([100000, 100000]);
+});

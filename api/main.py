@@ -642,6 +642,7 @@ class Terms(BaseModel):
 
     pay: str = Field("", max_length=200)
     bonus: str = Field("", max_length=200)
+    signing: str = Field("", max_length=200)  # paid once
     stock: str = Field("", max_length=200)
     off: str = Field("", max_length=200)
     office: str = Field("", pattern="^[0-7]?$")
