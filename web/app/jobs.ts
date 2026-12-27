@@ -1,3 +1,4 @@
+import type { Terms } from "./compare";
 export const stages = [
   "Saved",
   "Ready to Submit",
@@ -55,6 +56,7 @@ export type Job = Record<Key, string> & {
   furthest?: string;
   nudged?: string;
   rounds?: Round[];
+  terms?: Terms;
 };
 // Interviews still to come: each open round, and the job's own interview date
 // unless a round is already on that day.
@@ -209,6 +211,7 @@ export const matches = (j: Job, query: string) => {
   return [
     ...keys.map((k) => j[k]),
     ...(j.rounds || []).flatMap((r) => [r.type, r.people, r.questions, r.notes, r.feedback]),
+    ...Object.values(j.terms || {}),
   ].some((v) => v.toLowerCase().includes(text));
 };
 const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");

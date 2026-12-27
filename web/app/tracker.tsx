@@ -29,6 +29,7 @@ import {
   Settings2,
   Plus,
   Reply,
+  Scale,
   Upload,
   Download,
   Moon,
@@ -104,6 +105,8 @@ import Importer, { download } from "./importer";
 import { useAsk } from "./ask";
 import { describe, fromPage } from "./describe";
 import { About, Intro } from "./welcome";
+import Comparison from "./comparison";
+import type { Terms } from "./compare";
 type Resume = { id: string; name: string; version: number; updated: number };
 type View = {
   id: string;
@@ -140,9 +143,10 @@ const menu = [
   "Inbox",
   "Settings",
   "Contacts",
+  "Compare",
 ];
-// Contacts came later. Its number is last, so the others keep theirs.
-const places = [0, 1, 2, 3, 4, 5, 8, 6, 7];
+// The last two came later. Their numbers are last, so the others keep theirs.
+const places = [0, 1, 2, 9, 3, 4, 5, 8, 6, 7];
 const icons = [
   LayoutDashboard,
   BriefcaseBusiness,
@@ -153,6 +157,7 @@ const icons = [
   Mail,
   Settings2,
   Users,
+  Scale,
 ];
 const sections: [string, Key[]][] = [
   [
@@ -243,6 +248,17 @@ function tasks(j: Job) {
           },
         ]
       : []),
+    ...(j.status === "Offer" && j.terms?.reply
+      ? [
+          {
+            j,
+            k: "reply" as const,
+            date: j.terms.reply,
+            name: "Reply to the offer",
+            n: -1,
+          },
+        ]
+      : []),
   ].sort((a, b) => a.date.localeCompare(b.date));
 }
 export type Session = {
@@ -301,6 +317,7 @@ function App({ visitor }: { visitor?: Session }) {
     [focus, setFocus] = useState<Focus | "">(""),
     [pg, turn] = useState(0),
     [picked, pick] = useState<string[]>([]),
+    [lineup, setLineup] = useState<string[] | null>(null), // jobs to compare, or all offers
     [period, range] = useState("Daily");
   const { ask, cancel, asking, popup } = useAsk();
   const dialog = useRef<HTMLDivElement>(null),
@@ -309,7 +326,12 @@ function App({ visitor }: { visitor?: Session }) {
     (modal === "contact" && JSON.stringify(who) !== JSON.stringify(whoBefore)) ||
     (modal === "job" &&
     (keys.some((k) => (j[k] || "") !== (before[k] || "")) ||
-      JSON.stringify(j.rounds || []) !== JSON.stringify(before.rounds || [])));
+      JSON.stringify(j.rounds || []) !== JSON.stringify(before.rounds || []) ||
+      Object.keys({ ...j.terms, ...before.terms }).some(
+        (k) =>
+          (j.terms?.[k as keyof Terms] || "") !==
+          (before.terms?.[k as keyof Terms] || ""),
+      )));
   function open(name: string) {
     if (name) opener.current = document.activeElement as HTMLElement;
     setModal(name);
@@ -727,6 +749,9 @@ function App({ visitor }: { visitor?: Session }) {
   const today = [
     ...some(due.filter((t) => t.k === "interview").length, "interview"),
     ...some(due.filter((t) => t.k === "follow").length, "follow-up"),
+    ...some(due.filter((t) => t.k === "reply").length, "offer reply").map((x) =>
+      x.replace("replys", "replies"),
+    ),
     ...some(saved.length, "saved job"),
   ];
   const summary =
@@ -836,6 +861,21 @@ function App({ visitor }: { visitor?: Session }) {
     return a.id
       ? change("jobs/" + a.id, "PUT", a, "Saved", [a])
       : change("jobs", "POST", a);
+  }
+  // Answering an offer here only updates this tracker.
+  async function decide(a: Job, outcome: "Accepted" | "Declined") {
+    const yes = outcome === "Accepted" ? "Accept" : "Decline";
+    if (
+      await ask({
+        title: yes + " the offer from " + a.company + "?",
+        detail:
+          "This marks the job as " +
+          outcome +
+          " here. It does not tell the company, so remember to reply to them yourself.",
+        yes,
+      })
+    )
+      change("jobs/" + a.id, "PUT", moveTo(a, outcome), "Marked as " + outcome, [a]);
   }
   function saveAndAdd() {
     return run(async () => {
@@ -1013,7 +1053,9 @@ function App({ visitor }: { visitor?: Session }) {
             title={n < 0 ? "Complete and clear this date" : "Mark this interview as done"}
             onClick={() =>
               save(
-                n < 0
+                k === "reply"
+                  ? { ...a, terms: { ...a.terms, reply: "" } }
+                  : n < 0
                   ? {
                       ...a,
                       [k]: "",
@@ -1853,6 +1895,60 @@ function App({ visitor }: { visitor?: Session }) {
       </fieldset>
     );
   }
+  function terms() {
+    const t = j.terms || {};
+    const input = (
+      k: Exclude<keyof Terms, "place" | "growth">,
+      name: string,
+      more: React.ComponentProps<"input"> = {},
+    ) => (
+      <label key={k}>
+        {name}
+        <input
+          maxLength={200}
+          value={t[k] || ""}
+          onChange={(e) => edit({ ...j, terms: { ...t, [k]: e.target.value } })}
+          {...more}
+        />
+      </label>
+    );
+    return (
+      <details
+        key="Offer"
+        className="more"
+        open={j.status === "Offer" || !!Object.keys(before.terms || {}).length}
+      >
+        <summary>Offer details</summary>
+        <div className="fields">
+          {input("pay", "Offered pay", { placeholder: "$120,000 a year, or $60 an hour" })}
+          {input("bonus", "Yearly bonus", { placeholder: "$5,000 or 10%" })}
+          {input("signing", "One-time bonus", { placeholder: "$20,000 signing bonus" })}
+          {input("stock", "Stock for a year", { placeholder: "$40,000 over 4 years" })}
+          {input("off", "Paid time off", { placeholder: "15 days" })}
+          {input("office", "Office days a week", {
+            type: "number",
+            min: 0,
+            max: 7,
+            step: 1,
+            placeholder: "0 when fully remote",
+          })}
+          {input("reply", "Reply by", { type: "date" })}
+          <label className="col-span-full">
+            Benefits
+            <textarea
+              rows={2}
+              maxLength={2000}
+              value={t.benefits || ""}
+              placeholder="Health insurance, 401(k) match…"
+              onChange={(e) =>
+                edit({ ...j, terms: { ...t, benefits: e.target.value } })
+              }
+            />
+          </label>
+        </div>
+      </details>
+    );
+  }
   function group([name, list]: [string, Key[]]) {
     return (
       <fieldset className="fields" key={name}>
@@ -2072,6 +2168,10 @@ function App({ visitor }: { visitor?: Session }) {
                           className="need"
                           key={x.key}
                           onClick={() => {
+                            if (x.key === "offers") {
+                              setLineup(null);
+                              return navigate(9);
+                            }
                             navigate(1);
                             setFocus(x.key);
                           }}
@@ -2353,6 +2453,18 @@ function App({ visitor }: { visitor?: Session }) {
                           <option key={s}>{s}</option>
                         ))}
                       </select>
+                      {chosen.length > 1 && (
+                        <B
+                          variant="outline"
+                          onClick={() => {
+                            setLineup(chosen.map((a) => a.id!));
+                            pick([]);
+                            navigate(9);
+                          }}
+                        >
+                          <Scale /> Compare
+                        </B>
+                      )}
                       <B variant="outline" onClick={() => download(chosen)}>
                         <Download /> Export
                       </B>
@@ -2693,6 +2805,29 @@ function App({ visitor }: { visitor?: Session }) {
             </section>
           )}
           {page === 8 && directory()}
+          {page === 9 && (
+            <Comparison
+              jobs={jobs}
+              picked={lineup}
+              pick={setLineup}
+              resumes={resumes}
+              busy={busy}
+              fmt={fmt}
+              badge={badge}
+              head={(a) => (
+                <button className="identity" onClick={() => show(a)}>
+                  {initials(a)}
+                  <span>
+                    {a.company}
+                    <small>{a.role || "Role unspecified"}</small>
+                  </span>
+                </button>
+              )}
+              open={show}
+              save={save}
+              end={decide}
+            />
+          )}
           {page === 7 && (
             <section className="panel stack">
               <h2>Your profile</h2>
@@ -3124,7 +3259,9 @@ function App({ visitor }: { visitor?: Session }) {
                     </datalist>
                     {j.id ? (
                       <>
-                        {sections.slice(0, 2).map(group)}
+                        {group(sections[0])}
+                        {terms()}
+                        {group(sections[1])}
                         {rounds()}
                         {sections.slice(2).map(group)}
                       </>
@@ -3156,6 +3293,7 @@ function App({ visitor }: { visitor?: Session }) {
                                 list.filter((k) => !quick.includes(k) && k !== "description"),
                               ])
                               .map(group)}
+                            {terms()}
                           </div>
                         </details>
                       </>

@@ -96,9 +96,18 @@ test("new workspace and spreadsheet import", async ({ page }) => {
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await expect(page.getByText("Response rate")).toBeVisible();
   await page.getByRole("button", { name: "Offers to decide" }).click();
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-  await expect(page.locator("tbody")).toContainText("Test Example");
-  await page.getByRole("button", { name: "Offers to decide" }).click();
+  // Offers open side by side, and any other job can join them.
+  const versus = page.locator(".versus thead");
+  await expect(versus.locator("th")).toHaveCount(1);
+  await expect(versus).toContainText("Test Example");
+  await page.getByLabel("Add a job to compare").selectOption({ index: 1 });
+  await expect(versus.locator("th")).toHaveCount(2);
+  await page.getByLabel("Rate the location at Test Example").selectOption("Good");
+  await expect(page.locator(".toast")).toContainText("Saved");
+  await page.getByRole("button", { name: "Decline the offer from Test Example" }).click();
+  await question.getByRole("button", { name: "Decline" }).click();
+  await expect(versus).toContainText("Declined");
+  await page.getByRole("button", { name: "Applications", exact: true }).click();
   // Filters can be saved with a name, and stay after a reload.
   await page.getByLabel("Search applications").fill("Quick");
   await page.getByRole("button", { name: "Save these filters" }).click();
