@@ -1,7 +1,10 @@
 import { Contact, Legal, operator } from "../legal";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Privacy Policy | Shortlist" };
+// The owner can turn off the Gmail and Calendar connection.
+const mail = () => (process.env.GMAIL_CALENDAR || "").trim().toLowerCase() !== "no";
 export default function Privacy() {
+  const on = mail();
   return (
     <Legal title="Privacy Policy">
       <section className="summary">
@@ -33,7 +36,7 @@ export default function Privacy() {
       <h3>Information from Google, if you choose to use it</h3>
       <ul>
         <li><b>Continue with Google:</b> your name, email address and Google account ID. We never see your Google password.</li>
-        <li><b>Gmail and Calendar (a separate, optional connection):</b> see section 4.</li>
+        {on && <li><b>Gmail and Calendar (a separate, optional connection):</b> see section 4.</li>}
       </ul>
       <h3>Information collected automatically</h3>
       <ul>
@@ -51,7 +54,7 @@ export default function Privacy() {
       <p>Other users can&apos;t see your information. It is shared only with:</p>
       <ul>
         <li><b>Hosting provider:</b> the website and its backups are stored with the company that hosts it. When it runs on Amazon Web Services, the data is stored in the United States.</li>
-        <li><b>Google:</b> only if you use Google sign-in or connect Gmail and Calendar.</li>
+        <li><b>Google:</b> only if you use Google sign-in{on && " or connect Gmail and Calendar"}.</li>
         <li><b>OpenAI:</b> only when AI tools are available and you click one. We then send that job&apos;s company, role, description and the text of the linked resume.</li>
         <li><b>Authorities:</b> if the law requires it, or to protect someone from serious harm.</li>
       </ul>
@@ -60,14 +63,24 @@ export default function Privacy() {
       </p>
 
       <h2 id="google">4. Google user data</h2>
-      <p>If you connect Gmail and Calendar, we:</p>
-      <ul>
-        <li>look for recent messages whose subject suggests a job application, interview, opportunity or offer;</li>
-        <li>read each message&apos;s subject, sender and short preview, and save only the subject, sender and a suggested stage;</li>
-        <li>add a Calendar event only when you ask us to; and</li>
-        <li>store an encrypted access token so this keeps working until you disconnect.</li>
-      </ul>
-      <p>We never send, change or delete your email.</p>
+      {on ? (
+        <>
+          <p>If you connect Gmail and Calendar, we:</p>
+          <ul>
+            <li>look for recent messages whose subject suggests a job application, interview, opportunity or offer;</li>
+            <li>read each message&apos;s subject, sender and short preview, and save only the subject, sender and a suggested stage;</li>
+            <li>add a Calendar event only when you ask us to; and</li>
+            <li>store an encrypted access token so this keeps working until you disconnect.</li>
+          </ul>
+          <p>We never send, change or delete your email.</p>
+        </>
+      ) : (
+        <p>
+          We use Google only to sign you in. This website does not read your Gmail or Calendar. If
+          you connected them before this was turned off, the encrypted access token and saved email
+          suggestions stay until you disconnect, but they are not used.
+        </p>
+      )}
       <p>
         Our use and transfer of information received from Google APIs follows the{" "}
         <a href="https://developers.google.com/terms/api-services-user-data-policy">

@@ -214,6 +214,7 @@ def session(s: Session = DB):
         admin=bool(env("INVITE_CODE") and me.get("admin")),
         google=bool(user and s.get(Record, "google-" + user)),
         configured=bool(env("GOOGLE_CLIENT_ID") and env("GOOGLE_CLIENT_SECRET")),
+        mail=mail_on(),
         ai=bool(env("OPENAI_API_KEY")),
     )
 
@@ -1036,6 +1037,12 @@ client = lambda: dict(
     client_id=env("GOOGLE_CLIENT_ID"), client_secret=env("GOOGLE_CLIENT_SECRET")
 )
 callback = origin + "/api/google/callback"
+MAIL_OFF = "Gmail and Calendar are turned off on this site"
+
+
+def mail_on():
+    """The owner can offer Google sign-in without the Gmail and Calendar connection."""
+    return (env("GMAIL_CALENDAR") or "").strip().lower() != "no"
 
 
 def oauth_start(mode, user=None):
@@ -1079,6 +1086,7 @@ def oauth_start(mode, user=None):
 
 @app.get("/api/google/link")
 def link(r: Request):
+    check(mail_on(), MAIL_OFF, 403)
     return oauth_start("link", r.state.user)
 
 
@@ -1165,6 +1173,8 @@ def complete(r: Request, state: str = "", code: str = "", s: Session = DB):
         need(code, "cancelled")
         info = jwt.decode(r.cookies.get("oauth", ""), secret, algorithms=["HS256"])
         need(secrets.compare_digest(info["state"].encode(), state.encode()), "expired")
+        # It may have been turned off while Google was asking for permission.
+        need(info["mode"] != "link" or mail_on(), "failed")
         t = token(code=code, grant_type="authorization_code", redirect_uri=callback)
         u = httpx.get(
             "https://openidconnect.googleapis.com/v1/userinfo",
@@ -1220,6 +1230,7 @@ def remove_google_login(s: Session = DB):
 
 
 def auth(s):
+    check(mail_on(), MAIL_OFF, 403)
     a = get(s, "google-" + s.info["user"], "google")
     return {
         "Authorization": "Bearer "
@@ -1335,6 +1346,8 @@ def forget_waiting(s):
 def poll():
     with Session(engine) as s:
         forget_waiting(s)
+    if not mail_on():
+        return
     with Session(engine) as s:
         users = s.scalars(sa.select(Record.owner).where(Record.kind == "google")).all()
     for user in users:
