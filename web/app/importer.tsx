@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { aliases, Contact, convert, Job, Key, keys, labels, normal } from "./jobs";
+import { aliases, Contact, convert, ending, Job, Key, keys, labels, normal } from "./jobs";
 import { Button } from "./button";
 import type { WorkBook } from "@e965/xlsx";
 export async function download(
@@ -12,7 +12,7 @@ export async function download(
     wb,
     X.utils.aoa_to_sheet([
       Object.values(labels),
-      ...jobs.map((j) => keys.map((k) => j[k])),
+      ...jobs.map((j) => keys.map((k) => (k === "outcome" ? ending(j) || j[k] : j[k]))),
     ]),
     "Application Tracker",
   );

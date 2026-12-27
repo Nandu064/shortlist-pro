@@ -674,6 +674,7 @@ class Job(BaseModel):
     notes: str = ""
     resume: str = ""
     resume_file: str = ""
+    outcome: str = ""  # how a closed job ended
     reason: str = ""
     rounds: list[Round] = Field([], max_length=20)
 
@@ -1259,7 +1260,7 @@ def sync(s: Session = DB):
         stage = (
             "Closed"
             if re.search(
-                "unfortunately|not moving|regret|other candidates|not selected",
+                "unfortunately|not moving|regret|other candidates|not selected|not be moving|not to move",
                 title + " " + snippet,
                 re.I,
             )

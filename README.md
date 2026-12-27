@@ -24,7 +24,7 @@ Track applications, plan follow-ups, manage resume versions and see what is work
 ## Features
 
 - **Private accounts.** People register with a name, email and password, and see only their own jobs and resumes. New accounts can require an invite code.
-- **Seven-stage pipeline.** Saved, Ready to Submit, Applied, Screening, Interview, Offer and Closed, as a searchable table or a drag-and-drop board.
+- **Seven-stage pipeline.** Saved, Ready to Submit, Applied, Screening, Interview, Offer and Closed, as a searchable table or a drag-and-drop board. A closed job says whether it was rejected, declined, accepted, withdrawn or never answered.
 - **Daily plan.** The first page shows today's interviews, follow-ups and saved jobs to submit, starting with those that close soon, and counts what needs attention.
 - **Quick Add.** Log a job with five fields, add several in a row, and get a warning when a job was already added.
 - **Save from any website.** A bookmark button opens the form with the page title and link, and a pasted job description suggests the details.
@@ -80,7 +80,7 @@ Use one row per application. Common headers such as Company, Role, Status, Sourc
 
 - Dates can be Excel dates or `YYYY-MM-DD`.
 - Rows without a company are skipped.
-- *Rejected*, *Withdrawn* and *No Response* become **Closed**, with the original kept as the closing reason.
+- *Rejected*, *Withdrawn* and *No Response* become **Closed**, with the original kept as the closing reason. The job then shows how it ended.
 - Existing jobs are matched by link, or by company and role. Blanks are filled in and stages only move forward.
 - Columns that aren't recognized are kept in the job's notes.
 

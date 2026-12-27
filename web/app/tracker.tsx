@@ -64,6 +64,10 @@ import {
   dates,
   labels,
   stages,
+  outcomes,
+  ending,
+  standing,
+  hadOffer,
   keys,
   fresh,
   moveTo,
@@ -153,7 +157,7 @@ const icons = [
 const sections: [string, Key[]][] = [
   [
     "Job",
-    ["company", "role", "status", "url", "location", "salary", "source", "visa"],
+    ["company", "role", "status", "outcome", "url", "location", "salary", "source", "visa"],
   ],
   [
     "Dates and next step",
@@ -163,7 +167,7 @@ const sections: [string, Key[]][] = [
   ["Details", ["reason", "description", "notes"]],
 ];
 // Enough to log a job in a few seconds. The rest is under "More details".
-const quick: Key[] = ["company", "role", "url", "status", "resume"];
+const quick: Key[] = ["company", "role", "url", "status", "outcome", "resume"];
 const sorts = {
   "": "Sort: Latest changes",
   company: "Company A to Z",
@@ -213,6 +217,11 @@ const letters = (name: string) => {
   const pick = words.length > 1 ? [words[0], words[words.length - 1]] : words;
   return pick.map((w) => Array.from(w)[0].toUpperCase()).join("");
 };
+// An email that closes a job is a rejection.
+const heard = (stage: string) => ({
+  status: stage,
+  outcome: stage === "Closed" ? "Rejected" : "",
+});
 const nobody: Contact = { name: "", company: "", email: "", phone: "", notes: "" };
 // Interview rounds have their place in the list as n. Other dates have -1.
 function tasks(j: Job) {
@@ -740,7 +749,7 @@ function App({ visitor }: { visitor?: Session }) {
   const found = sorted(
       jobs.filter(
         (a) =>
-          (!stage || a.status === stage) &&
+          (!stage || a.status === stage || ending(a) === stage) &&
           (!source || source === a.source) &&
           (!focus || attention[focus].has(a)) &&
           matches(a, q),
@@ -956,7 +965,7 @@ function App({ visitor }: { visitor?: Session }) {
                     </button>
                   </td>
                   <td>
-                    {badge(a.status)}
+                    {badge(standing(a))}
                     {age(a) && <small className="age">{age(a)}</small>}
                     {closes(a) && (
                       <small className="age late">{closes(a)}</small>
@@ -1285,6 +1294,15 @@ function App({ visitor }: { visitor?: Session }) {
             <p>Closed applications will show the last stage they reached.</p>
           )}
         </section>
+        {!!closed.length && (
+          <section className="panel stack">
+            <h2>How applications ended</h2>
+            {[...Object.keys(outcomes), ""].map((x) => {
+              const total = closed.filter((a) => ending(a) === x).length;
+              return total ? meter(x || "Not set", total, closed.length) : null;
+            })}
+          </section>
+        )}
         <p>
           A reply means a screening call, an interview or an offer. Small
           numbers can change quickly, so check how many applications a figure
@@ -1376,6 +1394,7 @@ function App({ visitor }: { visitor?: Session }) {
     const later = stages.slice(stages.indexOf(stage), stages.indexOf("Closed"));
     return (
       later.includes(a.status) ||
+      hadOffer(a) ||
       events.some(
         (e) =>
           e.job === a.id &&
@@ -1447,7 +1466,16 @@ function App({ visitor }: { visitor?: Session }) {
           : k === "fit"
             ? "Fit score (0 to 100)"
             : labels[k]}
-        {k === "status" ? (
+        {k === "outcome" ? (
+          <select {...props} value={ending(j) || "Not set"}>
+            <option>Not set</option>
+            {Object.entries(outcomes).map(([value, words]) => (
+              <option key={value} value={value}>
+                {value}: {words}
+              </option>
+            ))}
+          </select>
+        ) : k === "status" ? (
           <select
             {...props}
             onChange={(e) => edit(moveTo(j, e.target.value))}
@@ -1666,7 +1694,7 @@ function App({ visitor }: { visitor?: Session }) {
                     {a.company}
                     <small>{a.role || "Role unspecified"}</small>
                   </span>
-                  {badge(a.status)}
+                  {badge(standing(a))}
                 </button>
               ))}
               {!linked.length && (
@@ -1831,6 +1859,7 @@ function App({ visitor }: { visitor?: Session }) {
         <legend>{name}</legend>
         {list
           .filter((k) => k !== "reason" || j.status === "Closed" || j.reason)
+          .filter((k) => k !== "outcome" || j.status === "Closed")
           .map(field)}
         {list.includes("description") && hints()}
       </fieldset>
@@ -2160,7 +2189,17 @@ function App({ visitor }: { visitor?: Session }) {
                   }}
                 />
                 {[
-                  [stage, filter, stages, "All stages"],
+                  [
+                    stage,
+                    filter,
+                    [
+                      ...stages,
+                      ...Object.keys(outcomes).filter(
+                        (x) => x === stage || jobs.some((a) => ending(a) === x),
+                      ),
+                    ],
+                    "All stages",
+                  ],
                   [
                     source,
                     setSource,
@@ -2303,14 +2342,14 @@ function App({ visitor }: { visitor?: Session }) {
                                 "jobs",
                                 "PUT",
                                 chosen
-                                  .filter((a) => a.status !== to)
+                                  .filter((a) => standing(a) !== to)
                                   .map((a) => moveTo(a, to)),
                               ),
                           );
                         }}
                       >
                         <option value="">Move to…</option>
-                        {stages.map((s) => (
+                        {[...stages, ...Object.keys(outcomes)].map((s) => (
                           <option key={s}>{s}</option>
                         ))}
                       </select>
@@ -2406,6 +2445,7 @@ function App({ visitor }: { visitor?: Session }) {
                         >
                           {initials(a)}
                           <b>{a.company}</b>
+                          {ending(a) && badge(ending(a))}
                           <small>
                             {[a.role, age(a), closes(a)].filter(Boolean).join(" · ")}
                           </small>
@@ -2424,6 +2464,11 @@ function App({ visitor }: { visitor?: Session }) {
                               {x === s ? "Move to…" : x}
                             </option>
                           ))}
+                          {Object.keys(outcomes)
+                            .filter((x) => x !== ending(a))
+                            .map((x) => (
+                              <option key={x}>{x}</option>
+                            ))}
                         </select>
                       </div>
                     ))}
@@ -2603,13 +2648,13 @@ function App({ visitor }: { visitor?: Session }) {
                     <div key={m.id} className="stack panel">
                       <b>{m.subject}</b>
                       <small>{m.sender}</small>
-                      {badge(m.stage)}
+                      {badge(m.stage === "Closed" ? "Rejected" : m.stage)}
                       <select
                         aria-label={"Review with an application: " + m.subject}
                         defaultValue=""
                         onChange={(e) => {
                           let a = jobs.find((x) => x.id === e.target.value);
-                          if (a) show({ ...a, status: m.stage });
+                          if (a) show({ ...a, ...heard(m.stage) });
                           e.target.value = "";
                         }}
                       >
@@ -2626,7 +2671,7 @@ function App({ visitor }: { visitor?: Session }) {
                           onClick={() =>
                             show({
                               ...fresh(),
-                              status: m.stage,
+                              ...heard(m.stage),
                               notes: m.subject,
                               recruiter: m.sender,
                             })
@@ -3096,7 +3141,11 @@ function App({ visitor }: { visitor?: Session }) {
                             {hints()}
                           </div>
                         </details>
-                        <div className="fields">{quick.map(field)}</div>
+                        <div className="fields">
+                          {quick
+                            .filter((k) => k !== "outcome" || j.status === "Closed")
+                            .map(field)}
+                        </div>
                         {/* Ready when a job starts with notes, such as one from an email. */}
                         <details className="more" open={!!before.notes}>
                           <summary>More details</summary>
@@ -3118,7 +3167,7 @@ function App({ visitor }: { visitor?: Session }) {
                         <>
                           <span>
                             <b>You already added this job.</b> {twin.company}
-                            {twin.role && " · " + twin.role}, {twin.status}
+                            {twin.role && " · " + twin.role}, {standing(twin)}
                             {twin.applied && ", applied " + fmt(twin.applied)}
                           </span>
                           <button type="button" onClick={() => openTwin(twin)}>

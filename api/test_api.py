@@ -283,6 +283,13 @@ def test_closing_date(client):
     assert len(client.get("/api/data").json()["event"]) == len(d["event"])
 
 
+def test_outcome(client):
+    body = {"company": "A", "status": "Closed", "outcome": "Declined"}
+    j = client.post("/api/jobs", json=body).json()
+    assert j["outcome"] == "Declined"
+    assert client.get("/api/data").json()["job"][0]["outcome"] == "Declined"
+
+
 def test_contacts_follow_the_recruiter_name(client):
     add = lambda **x: client.post("/api/jobs", json={"company": "A", **x}).json()
     a = add(recruiter="Sam  Lee <sam@example.com>")
