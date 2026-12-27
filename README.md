@@ -96,6 +96,7 @@ The defaults work for local use. To change them, copy `.env.example` to `.env` a
 | `INVITE_CODE` | empty | When set, new accounts must enter this code once before they can use the app. `<APP_URL>/#invite=<code>` fills it in for them. The first person to enter it becomes the owner and can create one-person invite links in **Settings** |
 | `MAX_ACCOUNTS`, `USER_STORAGE_MB` | empty (no limit) | Limits for a public server. The AWS setup uses 100 accounts and 25 MB each |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | empty | Enables Google sign-in, Gmail and Calendar |
+| `GMAIL_CALENDAR` | empty (on) | Set `no` to offer Google sign-in without the Gmail and Calendar connection. Nobody can connect them, and checks for new messages stop. People who connected earlier can still disconnect in **Settings** |
 | `SEARCH_INDEX` | empty | On an `https` address, search engines may list the front page. Set `no` to stay out of search results. Accounts, the privacy page and the terms are never listed |
 | `GOOGLE_SITE_VERIFICATION` | empty | The code from Google Search Console that proves the site is yours |
 | `SITE_OPERATOR`, `SITE_CONTACT` | empty | Your name and contact email, shown on the privacy and terms pages |
@@ -111,7 +112,7 @@ The defaults work for local use. To change them, copy `.env.example` to `.env` a
 
 That is all **Continue with Google** needs. It asks only for a name, email address and account ID.
 
-Gmail suggestions and Calendar events are a separate connection in **Settings**. To offer them, also enable the Gmail and Calendar APIs. Reading Gmail is a restricted scope, so Google shows a warning and limits the number of users until it has reviewed your app. The worker checks recent matching messages every 30 minutes. Detection relies on English keywords, so it can miss or misread replies.
+Gmail suggestions and Calendar events are a separate connection in **Settings**. To offer them, also enable the Gmail and Calendar APIs. Reading Gmail is a restricted scope, so Google shows a warning and limits the number of users until it has reviewed your app. On a public site, set `GMAIL_CALENDAR=no` to leave this connection out and keep **Continue with Google**. The worker checks recent matching messages every 30 minutes. Detection relies on English keywords, so it can miss or misread replies.
 
 </details>
 

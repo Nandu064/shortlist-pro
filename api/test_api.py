@@ -698,6 +698,42 @@ def test_gmail_is_a_separate_connection(client, google):
     assert not me(client)["google_login"]
 
 
+def test_gmail_can_be_turned_off(client, google, monkeypatch):
+    j = client.post("/api/jobs", json={"company": "A", "interview": "2030-01-02"}).json()
+    assert me(client)["mail"]
+    assert google(client, "g1", "me@example.com", "link")[0] == "ok"
+    monkeypatch.setenv("GMAIL_CALENDAR", "No")
+    assert not me(client)["mail"] and me(client)["configured"]
+
+    def never(*a, **k):
+        raise AssertionError("Google was contacted")
+
+    monkeypatch.setattr(main.httpx, "get", never)
+    monkeypatch.setattr(main.httpx, "post", never)
+    assert client.get("/api/google/link", follow_redirects=False).status_code == 403
+    assert client.post("/api/sync").status_code == 403
+    assert client.post("/api/calendar/" + j["id"]).status_code == 403
+    main.poll()
+    # Signing in still works, and an old connection can be removed.
+    with visit() as c:
+        assert google(c, "g1", "me@example.com")[0] == "ok"
+    assert client.delete("/api/google").is_success and google.revoked == ["refresh"]
+    assert not me(client)["google"]
+
+
+def test_gmail_turned_off_while_connecting(client, google, monkeypatch):
+    start = main.oauth_start
+
+    def then_off(*a):
+        out = start(*a)
+        monkeypatch.setenv("GMAIL_CALENDAR", "no")
+        return out
+
+    monkeypatch.setattr(main, "oauth_start", then_off)
+    assert google(client, "g1", "me@example.com", "link")[0] == "failed"
+    assert not me(client)["google"] and not me(client)["google_login"]
+
+
 def test_changing_password_signs_out_other_devices(client):
     body = {"email": "me@example.com", "password": "test-pass-123"}
     with visit() as other:

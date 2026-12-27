@@ -273,6 +273,7 @@ export type Session = {
   admin: boolean;
   google: boolean;
   configured: boolean;
+  mail: boolean; // the owner can turn Gmail and Calendar off
   ai: boolean;
 };
 export default function Tracker({ visitor }: { visitor?: Session }) {
@@ -1080,7 +1081,7 @@ function App({ visitor }: { visitor?: Session }) {
               {fmt(date)} · {a.role}
             </small>
           </button>
-          {session!.google && k === "interview" && (
+          {session!.google && session!.mail && k === "interview" && (
             <B
               variant="ghost"
               title="Add to Google Calendar"
@@ -2001,7 +2002,7 @@ function App({ visitor }: { visitor?: Session }) {
             const m = menu[i];
             let Icon = icons[i];
             // Without Gmail there is nothing to show. Settings can connect it.
-            if (m === "Inbox" && !session.google) return null;
+            if (m === "Inbox" && !(session.google && session.mail)) return null;
             return (
               <button
                 key={m}
@@ -2744,8 +2745,8 @@ function App({ visitor }: { visitor?: Session }) {
           {page === 6 && (
             <section className="panel stack">
               <h2>Recruiter inbox</h2>
-              {!session.google && !session.configured ? (
-                <p>Gmail suggestions are not available on this site yet.</p>
+              {!session.mail || (!session.google && !session.configured) ? (
+                <p>Gmail suggestions are not available on this site.</p>
               ) : !session.google ? (
                 <B onClick={() => navigate(7)}>Set up Google access</B>
               ) : (
@@ -3028,12 +3029,20 @@ function App({ visitor }: { visitor?: Session }) {
                 </>
               )}
               <h2>Integrations</h2>
-              <h3>Gmail and Calendar</h3>
-              <p>
-                Optional and separate from Google sign-in. Get stage suggestions
-                from Gmail every 30 minutes and add all-day Calendar events you
-                choose. <a href="/privacy#google">What we read and store</a>
-              </p>
+              {(session.mail || session.google) && <h3>Gmail and Calendar</h3>}
+              {session.mail ? (
+                <p>
+                  Optional and separate from Google sign-in. Get stage
+                  suggestions from Gmail every 30 minutes and add all-day
+                  Calendar events you choose.{" "}
+                  <a href="/privacy#google">What we read and store</a>
+                </p>
+              ) : session.google ? (
+                <p>
+                  This site no longer offers this, and your Gmail is not being
+                  checked. Disconnect to remove the saved access.
+                </p>
+              ) : null}
               {session.google ? (
                 <B
                   variant="outline"
@@ -3048,7 +3057,7 @@ function App({ visitor }: { visitor?: Session }) {
                 >
                   Disconnect Gmail and Calendar
                 </B>
-              ) : session.configured ? (
+              ) : !session.mail ? null : session.configured ? (
                 <a href="/api/google/link">
                   Connect Gmail and Calendar <ArrowUpRight />
                 </a>
