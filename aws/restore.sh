@@ -9,7 +9,7 @@ replace=
 if [ "${1:-}" = --replace ]; then replace=yes; shift; fi
 name=${1:-}
 work=$(mktemp -d) box=shortlist-restore-$$
-trap 'docker rm -f $box >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+trap 'docker rm -fv $box >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
 if [ -f "$name" ]; then
   cp "$name" "$work/backup.sql.gz"
@@ -49,7 +49,7 @@ admin() { docker compose exec -T db psql -q -U shortlist -d postgres -v ON_ERROR
 admin -c "drop database if exists restored" -c "create database restored"
 gunzip -c "$work/backup.sql.gz" | docker compose exec -T db $load -d restored >/dev/null
 # Whatever happens next, the site is started again.
-trap 'docker compose up -d --wait >/dev/null 2>&1 || true; docker rm -f $box >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+trap 'docker compose up -d --wait >/dev/null 2>&1 || true; docker rm -fv $box >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 docker compose stop api worker >/dev/null 2>&1
 admin --single-transaction -c "alter database shortlist rename to $old" -c "alter database restored rename to shortlist"
 docker compose up -d --wait >/dev/null 2>&1 || { echo "The backup is in place, but the site did not start. The data from before is in the database $old."; exit 1; }

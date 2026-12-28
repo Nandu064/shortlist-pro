@@ -27,6 +27,7 @@ jobs:
           docker compose stop worker
           before=$(count)
           db pg_dump -U shortlist -d shortlist | gzip > /tmp/backup.sql.gz
+          volumes=$(docker volume ls -q | wc -l)
           ./aws/restore.sh /tmp/backup.sql.gz | tee /tmp/result
           grep -q identical /tmp/result
           fails grep changed /tmp/result
@@ -41,5 +42,7 @@ jobs:
           test "$(count)" = "$before"
           curl -f http://localhost:3000/api/session | grep -E '"registered": ?true'
           db psql -U shortlist -d postgres -At -c "select datname from pg_database" | grep before_restore_
+          # The temporary databases leave nothing on the disk.
+          test "$(docker volume ls -q | wc -l)" = "$volumes"
       - if: failure()
         run: docker compose logs
