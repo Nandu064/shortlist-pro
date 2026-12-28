@@ -39,8 +39,6 @@ import {
   UserPlus,
   LogOut,
   ArrowRight,
-  Clock3,
-  Trophy,
   Send,
   Check,
   Search,
@@ -213,10 +211,24 @@ const badge = (s: string) => (
   <span className={"badge " + s.split(" ")[0].toLowerCase()}>{s}</span>
 );
 const initials = (j: Job) => (
-  <span className={"logo l" + (j.company.charCodeAt(0) % 6)}>
-    {j.company[0].toUpperCase()}
-  </span>
+  <span className="logo">{j.company[0].toUpperCase()}</span>
 );
+const path = stages.slice(2, 6);
+const steps = (j: Job, events: Data["event"]) => {
+  const last = wasSent(j) || j.status === "Closed" ? furthest(j, events) : "";
+  return (
+    <span
+      className={"path" + (j.status === "Closed" ? " over" : "")}
+      role="img"
+      aria-label={last ? "Reached " + last : "Not applied yet"}
+      title={last ? "Reached " + last : "Not applied yet"}
+    >
+      {path.map((s) => (
+        <i key={s} className={path.indexOf(s) <= path.indexOf(last as typeof s) ? "done" : ""} />
+      ))}
+    </span>
+  );
+};
 const letters = (name: string) => {
   const words = name.split("@")[0].split(/[\s._-]+/).filter(Boolean);
   const pick = words.length > 1 ? [words[0], words[words.length - 1]] : words;
@@ -562,14 +574,14 @@ function App({ visitor }: { visitor?: Session }) {
             });
           }}
         >
-          <h2>{joining ? "Create your account" : "Welcome back"}</h2>
-          <p>
-            {session.upgrade
-              ? "Accounts now use an email. Enter your email and your current password to keep your workspace."
-              : joining
-                ? "Your jobs and resumes are visible only to you."
-                : "Sign in to your workspace."}
-          </p>
+          <h2>{joining ? "Create your account" : "Sign in to Shortlist"}</h2>
+          {(session.upgrade || joining) && (
+            <p>
+              {session.upgrade
+                ? "Accounts now use an email. Enter your email and your current password to keep your workspace."
+                : "Your jobs and resumes are visible only to you"}
+            </p>
+          )}
           {joining && (
             <label>
               Your name
@@ -764,14 +776,11 @@ function App({ visitor }: { visitor?: Session }) {
     (n >= data.goal
       ? "You reached this week’s goal."
       : some(data.goal - n, "more application") + " to reach this week’s goal.");
-  const hour = new Date().getHours();
-  const hello =
-    (hour < 12
-      ? "Good morning"
-      : hour < 18
-        ? "Good afternoon"
-        : "Good evening") +
-    (session.name ? ", " + session.name.trim().split(" ")[0] : "");
+  const date = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
   const found = sorted(
       jobs.filter(
         (a) =>
@@ -1007,7 +1016,10 @@ function App({ visitor }: { visitor?: Session }) {
                   </td>
                   <td>
                     {badge(standing(a))}
-                    {age(a) && <small className="age">{age(a)}</small>}
+                    <div className="reach">
+                      {steps(a, events)}
+                      {age(a) && <small className="age">{age(a)}</small>}
+                    </div>
                     {closes(a) && (
                       <small className="age late">{closes(a)}</small>
                     )}
@@ -1321,6 +1333,7 @@ function App({ visitor }: { visitor?: Session }) {
           {by("Response rate by source", "source", "No source")}
           {by("Response rate by role", "role", "No role")}
         </div>
+        <div className="pair">
         <section className="panel stack">
           <h2>Where applications end</h2>
           {closed.length ? (
@@ -1346,6 +1359,7 @@ function App({ visitor }: { visitor?: Session }) {
             })}
           </section>
         )}
+        </div>
         <p>
           A reply means a screening call, an interview or an offer. Small
           numbers can change quickly, so check how many applications a figure
@@ -2083,7 +2097,7 @@ function App({ visitor }: { visitor?: Session }) {
         <div className="content stack">
           <div className="row title">
             <div>
-              <h1>{page ? menu[page] : hello}</h1>
+              <h1>{page ? menu[page] : date}</h1>
               {!page && !!jobs.length && <p>{summary}</p>}
             </div>
             {menu[page] === "Contacts" && (
@@ -2119,7 +2133,6 @@ function App({ visitor }: { visitor?: Session }) {
                 <section className="panel mint stack">
                   <div className="row">
                     <h2>Today’s plan</h2>
-                    <Send />
                   </div>
                   <div>
                     {(!!due.length || !saved.length) &&
@@ -2191,26 +2204,14 @@ function App({ visitor }: { visitor?: Session }) {
                   "Interviewing",
                   "Offers",
                   "Response rate",
-                ].map((s, i) => {
-                  let Icon = [
-                    BriefcaseBusiness,
-                    Clock3,
-                    CalendarDays,
-                    Trophy,
-                    Reply,
-                  ][i];
-                  return (
-                    <article key={s}>
-                      <span className={"tile s" + [3, 2, 1, 4, 3][i]}>
-                        <Icon />
-                      </span>
-                      <div>
-                        <small>{s}</small>
-                        <b>{stats[i]}</b>
-                      </div>
-                    </article>
-                  );
-                })}
+                ].map((s, i) => (
+                  <article key={s}>
+                    <div>
+                      <small>{s}</small>
+                      <b>{stats[i]}</b>
+                    </div>
+                  </article>
+                ))}
               </div>
               <div className="overview">
                 <section className="panel stack">
@@ -2248,28 +2249,23 @@ function App({ visitor }: { visitor?: Session }) {
                         Edit
                       </B>
                     </div>
-                    <div className="flex gap-5 items-center">
-                      <div
-                        className="goalring"
-                        style={{
-                          background:
-                            "conic-gradient(var(--green) " +
-                            Math.min(pct, 100) +
-                            "%,var(--soft) 0)",
-                        }}
-                      >
-                        <b>{pct}%</b>
-                      </div>
-                      <div>
-                        <b>
-                          {n} of {data.goal} applications
-                        </b>
+                    <div>
+                      <div className="row">
+                        <span>
+                          <b className="big">{n}</b> of {data.goal} applications
+                        </span>
                         <small>
                           {n >= data.goal
-                            ? "Goal reached!"
+                            ? "Goal reached"
                             : data.goal - n + " more to go"}
                         </small>
                       </div>
+                      <progress
+                        className="goal"
+                        aria-label="Weekly goal"
+                        max={data.goal}
+                        value={Math.min(n, data.goal)}
+                      />
                     </div>
                   </section>
                 </div>
@@ -2562,6 +2558,7 @@ function App({ visitor }: { visitor?: Session }) {
                           <small>
                             {[a.role, age(a), closes(a)].filter(Boolean).join(" · ")}
                           </small>
+                          {steps(a, events)}
                         </button>
                         {/* Dragging does not work on touch screens. */}
                         <select
@@ -2626,19 +2623,21 @@ function App({ visitor }: { visitor?: Session }) {
                   <AreaChart data={trend}>
                     <CartesianGrid
                       vertical={false}
-                      strokeDasharray="4 4"
                       stroke="var(--border)"
                     />
                     <XAxis
                       dataKey="date"
                       fontSize={12}
-                      stroke="var(--muted)"
+                      stroke="var(--border)"
+                      tickLine={false}
                       tick={{ fill: "var(--muted)" }}
                     />
                     <YAxis
                       allowDecimals={false}
                       width={30}
-                      stroke="var(--muted)"
+                      fontSize={12}
+                      axisLine={false}
+                      tickLine={false}
                       tick={{ fill: "var(--muted)" }}
                     />
                     <Tooltip
@@ -2651,34 +2650,41 @@ function App({ visitor }: { visitor?: Session }) {
                     />
                     <Area
                       dataKey="Applications"
-                      stroke="#129863"
-                      fill="#62cc99"
-                      fillOpacity={0.23}
-                      strokeWidth={3}
+                      stroke="var(--green)"
+                      fill="var(--green)"
+                      fillOpacity={0.1}
+                      strokeWidth={2}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
               </section>
                 <section className="panel stack">
                   <h2>Application funnel</h2>
-                  {stages.slice(2, 6).map((s, i) => {
-                    let count = i
-                      ? sent.filter((a) => reached(a, s)).length
-                      : sent.length;
-                    return (
-                      <div key={s}>
-                        <div className="row">
-                          {s}
+                  <ol className="funnel">
+                    {stages.slice(2, 6).map((s, i) => {
+                      const count = i
+                        ? sent.filter((a) => reached(a, s)).length
+                        : sent.length;
+                      return (
+                        <li key={s}>
+                          <div className="column" aria-hidden>
+                            <i
+                              style={{
+                                height: (100 * count) / (sent.length || 1) + "%",
+                              }}
+                            />
+                          </div>
                           <b>{count}</b>
-                        </div>
-                        <progress
-                          aria-label={s}
-                          max={sent.length || 1}
-                          value={count}
-                        />
-                      </div>
-                    );
-                  })}
+                          <span>{s}</span>
+                          <small>
+                            {i
+                              ? percent(count, sent.length) + " of applications"
+                              : "All applications"}
+                          </small>
+                        </li>
+                      );
+                    })}
+                  </ol>
                   <p>
                     Includes later stages and recorded history. Closed jobs
                     imported without a Furthest Stage count as applications only.

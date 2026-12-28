@@ -1,12 +1,4 @@
-import {
-  CalendarDays,
-  ChartNoAxesCombined,
-  Check,
-  Columns3,
-  FileSpreadsheet,
-  Files,
-  ListTodo,
-} from "lucide-react";
+import { Check } from "lucide-react";
 // What a visitor sees around the sign-in form.
 export const Intro = () => (
   <div className="intro">
@@ -32,12 +24,12 @@ export const Intro = () => (
   </div>
 );
 const features = [
-  [ListTodo, "A plan for today", "Interviews, follow-ups and saved jobs to submit, in one short list."],
-  [Columns3, "Every stage at a glance", "Follow each job from Saved to Offer in a searchable table or on a board."],
-  [CalendarDays, "Follow-ups on time", "Get a suggestion when an application has had no reply for a while."],
-  [ChartNoAxesCombined, "See what works", "Compare response rates by source, role and resume, and see how long replies take."],
-  [FileSpreadsheet, "Your spreadsheet, improved", "Import Excel or CSV files. Importing again updates jobs instead of repeating them."],
-  [Files, "The right resume", "Keep every version of your resume and see which one you sent."],
+  ["A plan for today", "Interviews, follow-ups and saved jobs to submit, in one short list."],
+  ["Every stage at a glance", "Follow each job from Saved to Offer in a searchable table or on a board."],
+  ["Follow-ups on time", "Get a suggestion when an application has had no reply for a while."],
+  ["See what works", "Compare response rates by source, role and resume, and see how long replies take."],
+  ["Starts from your spreadsheet", "Import Excel or CSV files. Importing again updates jobs instead of repeating them."],
+  ["The resume you sent", "Keep every version of your resume and see which one you sent."],
 ] as const;
 const questions = [
   ["Is Shortlist free?", "Yes. It costs nothing, and there are no ads."],
@@ -49,21 +41,28 @@ const questions = [
 export const About = () => (
   <div className="about">
     <section>
-      <img
-        className="shot"
-        src="/overview.webp"
-        alt="The Shortlist overview page with a plan for today, application totals and a weekly goal"
-        width={1440}
-        height={900}
-        loading="lazy"
-      />
+      <picture>
+        <source
+          media="(max-width: 680px)"
+          srcSet="/overview-phone.webp"
+          width={375}
+          height={660}
+        />
+        <img
+          className="shot"
+          src="/overview.webp"
+          alt="The Shortlist overview page with a plan for today, application totals and a weekly goal"
+          width={1440}
+          height={900}
+          loading="lazy"
+        />
+      </picture>
     </section>
     <section>
-      <h2>Everything your job search needs</h2>
+      <h2>From the first application to the offer</h2>
       <div className="features">
-        {features.map(([Icon, name, text]) => (
-          <div className="panel" key={name}>
-            <Icon />
+        {features.map(([name, text]) => (
+          <div key={name}>
             <h3>{name}</h3>
             <p>{text}</p>
           </div>
