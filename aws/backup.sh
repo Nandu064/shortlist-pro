@@ -6,5 +6,6 @@ cd "$(dirname "$0")/.."
 [ -d /opt/homebrew/opt/expat/lib ] && export DYLD_LIBRARY_PATH=/opt/homebrew/opt/expat/lib
 export AWS_PAGER="" AWS_REGION=${AWS_REGION:-us-east-2}
 BUCKET=$(aws cloudformation describe-stacks --stack-name shortlistpro --query "Stacks[0].Outputs[?OutputKey=='Bucket'].OutputValue" --output text)
-latest=$(aws s3 ls "s3://$BUCKET/backups/" | awk '{print $4}' | sort | tail -1)
+# Other files can be there too, so only daily backups count.
+latest=$(aws s3 ls "s3://$BUCKET/backups/" | awk '{print $4}' | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.sql\.gz$' | sort | tail -1)
 mkdir -p backups && aws s3 cp "s3://$BUCKET/backups/$latest" "backups/$latest"
