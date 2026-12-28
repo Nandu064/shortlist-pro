@@ -230,6 +230,22 @@ sudo bash /opt/shortlist/aws/domain.sh jobs.example.com
 
 `deploy.sh` stops unless the account is on the AWS Free plan. The server still uses up Free plan credits.
 
+### Restore a backup
+
+A backup is made every day and after every update. To check that the latest one works, run this on the server. It restores the backup into a separate, temporary database, compares it with the live data and changes nothing:
+
+```bash
+sudo bash /opt/shortlist/aws/restore.sh
+```
+
+To put a backup in place of the live data, add `--replace` and, for an older one, its name. The script checks the backup first and asks you to confirm. The site is offline for less than a minute, and the data from before is kept in the same database server until you delete it:
+
+```bash
+sudo bash /opt/shortlist/aws/restore.sh --replace 2026-12-27.sql.gz
+```
+
+Accounts and jobs deleted after the backup was made come back, so delete them again. Backups do not hold the settings in `.env` or the key in the `keys` volume. On a new server, passwords still work, but everyone has to sign in again and reconnect Gmail and Calendar.
+
 ## Upgrading from a single-user version
 
 Back up first, then rebuild with `docker compose up -d --build --wait`. On the sign-in page, enter the email you want to use and your **existing password**. Your jobs and resumes move into that account.

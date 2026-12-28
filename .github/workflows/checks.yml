@@ -18,5 +18,31 @@ jobs:
       - run: docker compose up --build -d --wait
       - run: curl --retry 20 --retry-connrefused --retry-delay 2 -f http://localhost:3000/api/session
       - run: cd web && npm run e2e
+      - name: Test and restore a backup
+        shell: bash
+        run: |
+          fails() { if "$@"; then echo "This should have failed: $*"; exit 1; fi; }
+          db() { docker compose exec -T db "$@"; }
+          count() { db psql -U shortlist -d shortlist -At -c "select count(*) from records"; }
+          docker compose stop worker
+          before=$(count)
+          db pg_dump -U shortlist -d shortlist | gzip > /tmp/backup.sql.gz
+          volumes=$(docker volume ls -q | wc -l)
+          ./aws/restore.sh /tmp/backup.sql.gz | tee /tmp/result
+          grep -q identical /tmp/result
+          fails grep changed /tmp/result
+          # A broken backup or a wrong answer changes nothing.
+          head -c 600 /tmp/backup.sql.gz > /tmp/broken.sql.gz
+          fails ./aws/restore.sh --replace /tmp/broken.sql.gz <<< REPLACE
+          fails ./aws/restore.sh --replace /tmp/backup.sql.gz <<< no
+          test "$(count)" = "$before"
+          db psql -U shortlist -d shortlist -c "delete from records where kind = 'job'"
+          test "$(count)" != "$before"
+          ./aws/restore.sh --replace /tmp/backup.sql.gz <<< REPLACE
+          test "$(count)" = "$before"
+          curl -f http://localhost:3000/api/session | grep -E '"registered": ?true'
+          db psql -U shortlist -d postgres -At -c "select datname from pg_database" | grep before_restore_
+          # The temporary databases leave nothing on the disk.
+          test "$(docker volume ls -q | wc -l)" = "$volumes"
       - if: failure()
         run: docker compose logs
