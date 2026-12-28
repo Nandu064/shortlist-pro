@@ -80,6 +80,7 @@ import {
   enough,
   iso,
   furthest,
+  progress,
   replied,
   replies,
   waits,
@@ -215,13 +216,18 @@ const initials = (j: Job) => (
 );
 const path = stages.slice(2, 6);
 const steps = (j: Job, events: Data["event"]) => {
-  const last = wasSent(j) || j.status === "Closed" ? furthest(j, events) : "";
+  const last = progress(j, events),
+    text = last
+      ? "Reached " + last
+      : j.status === "Closed"
+        ? "Never applied"
+        : "Not applied yet";
   return (
     <span
       className={"path" + (j.status === "Closed" ? " over" : "")}
       role="img"
-      aria-label={last ? "Reached " + last : "Not applied yet"}
-      title={last ? "Reached " + last : "Not applied yet"}
+      aria-label={text}
+      title={text}
     >
       {path.map((s) => (
         <i key={s} className={path.indexOf(s) <= path.indexOf(last as typeof s) ? "done" : ""} />

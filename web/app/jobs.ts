@@ -358,6 +358,16 @@ export const furthest = (j: Job, events: Event[]) =>
         (s === "Offer" && hadOffer(j)) ||
         events.some((e) => e.job === j.id && e.label.endsWith(" " + s)),
     ) || "Applied";
+// The same, but empty for a job that was never submitted, even once it is closed.
+export const progress = (j: Job, events: Event[]) => {
+  const last = furthest(j, events);
+  const sent =
+    wasSent(j) ||
+    (j.status === "Closed" &&
+      (last !== "Applied" ||
+        events.some((e) => e.job === j.id && e.label.endsWith(" Applied"))));
+  return sent ? last : "";
+};
 // A reply is a screening call, an interview or an offer.
 export const replied = (j: Job, events: Event[]) =>
   furthest(j, events) !== "Applied";
