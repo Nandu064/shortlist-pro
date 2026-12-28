@@ -6,6 +6,7 @@ import {
   demo,
   scores,
   furthest,
+  progress,
   ending,
   standing,
   waits,
@@ -112,6 +113,17 @@ it("closes a job with an outcome and clears it when the job reopens", () => {
   const none = { ...fresh(), applied: "" };
   expect(wasSent(moveTo(none, "Rejected"))).toBe(true);
   expect(wasSent(moveTo(none, "Withdrawn"))).toBe(false);
+});
+it("shows no progress for a job closed before applying", () => {
+  const j = { ...fresh(), id: "a", applied: "", status: "Closed" as const, outcome: "" };
+  const event = (label: string) => [{ id: "e", job: "a", label, updated: 1 }];
+  expect(progress(j, [])).toBe("");
+  expect(progress({ ...j, outcome: "Withdrawn" }, event("Saved → Closed"))).toBe("");
+  expect(progress({ ...j, status: "Ready to Submit" }, event("Applied → Interview"))).toBe("");
+  expect(progress(j, event("Saved → Applied"))).toBe("Applied");
+  expect(progress(j, event("Applied → Interview"))).toBe("Interview");
+  expect(progress({ ...j, applied: "2026-12-01" }, [])).toBe("Applied");
+  expect(progress({ ...j, status: "Screening" }, [])).toBe("Screening");
 });
 it("imports known outcomes and keeps other words in notes", () => {
   const read = (s: string) => from([], ["A", s], { company: 0, outcome: 1 });
